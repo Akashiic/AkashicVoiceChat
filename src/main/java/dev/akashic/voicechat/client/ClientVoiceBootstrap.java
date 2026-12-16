@@ -1,5 +1,6 @@
 package dev.akashic.voicechat.client;
 
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -7,17 +8,22 @@ import java.net.UnknownHostException;
 import java.util.Arrays;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.audio.SoundHandler;
+import net.minecraft.client.audio.SoundManager;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.network.NetworkManager;
 
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import dev.akashic.voicechat.AkashicVoiceChat;
 import dev.akashic.voicechat.client.acoustics.AcousticEnvironmentSampler;
 import dev.akashic.voicechat.client.acoustics.AcousticProfile;
 import dev.akashic.voicechat.client.acoustics.AcousticProfileTracker;
+import dev.akashic.voicechat.client.audio.OpenAlAccess;
+import dev.akashic.voicechat.client.audio.capture.OpenALCaptureBackend;
 import dev.akashic.voicechat.client.groups.ClientGroupCache;
 import dev.akashic.voicechat.client.groups.ClientPlayerRoster;
 import dev.akashic.voicechat.client.groups.PendingInviteQueue;
@@ -52,6 +58,7 @@ public final class ClientVoiceBootstrap {
     }
 
     public static void install() {
+        MixerBridge.install();
         applyConfigToGate();
         FMLCommonHandler.instance()
             .bus()
@@ -85,6 +92,34 @@ public final class ClientVoiceBootstrap {
         } catch (UnknownHostException e) {
             return null;
         }
+    }
+
+    // AkashicMixer can tear down the native library inside its NORMAL priority END handler.
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void beforeSoundWatchdog(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            OpenAlAccess.pause();
+            MixerBridge.refresh();
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void afterSoundWatchdog(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) OpenAlAccess.resume();
+    }
+
+    private static void restartEngine(SoundHandler handler) throws ReflectiveOperationException {
+        // Find by type so the private field works under MCP and SRG names.
+        for (Field field : SoundHandler.class.getDeclaredFields()) {
+            if (field.getType() == SoundManager.class) {
+                field.setAccessible(true);
+                SoundManager manager = (SoundManager) field.get(handler);
+                OpenALCaptureBackend.beforeSoundRestart();
+                manager.reloadSoundSystem();
+                return;
+            }
+        }
+        throw new NoSuchFieldException("Minecraft SoundManager");
     }
 
     @SubscribeEvent
@@ -231,21 +266,27 @@ public final class ClientVoiceBootstrap {
         // Listener position + audio config update.
         AudioPlayback p = AudioPlayback.get();
         if (p == null) return;
+        p.setMixerFollowsDefault(MixerBridge.handles("DEFAULT_CHANGED"));
+        if (MixerBridge.acceptsLevels()) {
+            float audible = p.takeAudibleLevel();
+            MixerBridge
+                .report(MicGate.isDeafened() || MixerBridge.gain() == 0F || p.isOutputRecovering() ? 0F : audible);
+        }
         if (p.claimSharedOutputReload()) {
             try {
-                mc.getSoundHandler()
-                    .onResourceManagerReload(mc.getResourceManager());
+                if (!MixerBridge.handles(p.outputRecoveryReason()) && !p.contextReplaced()) {
+                    restartEngine(mc.getSoundHandler());
+                }
                 p.sharedOutputReloadIssued();
-                AkashicVoiceChat.LOG.info("Minecraft sound system reload issued for voice output recovery");
-            } catch (Throwable failure) {
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
                 p.sharedOutputReloadFailed();
                 AkashicVoiceChat.LOG.warn("Minecraft sound system reload failed during voice output recovery", failure);
             }
         }
         p.setMaxDistance(AkashicVoiceChatConfig.voiceRadius());
         p.setReferenceDistance((float) AkashicVoiceChatConfig.referenceDistance());
-        p.setDeafened(MicGate.isDeafened());
-        p.setListenerGain((float) AkashicVoiceChatConfig.playbackVolume());
+        p.setDeafened(MicGate.isDeafened() || MixerBridge.gain() == 0F);
+        p.setListenerGain((float) AkashicVoiceChatConfig.playbackVolume() * MixerBridge.gain());
         boolean spatial = "normal".equals(AkashicVoiceChatConfig.audio3dMode());
         p.setSpatial(spatial);
         if (!spatial || !AkashicVoiceChatConfig.environmentalAcoustics()) {

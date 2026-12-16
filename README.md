@@ -44,6 +44,10 @@ O mundo permanece visível atrás do menu. Em contextos OpenGL 3.0 compatíveis,
 > [!NOTE]
 > Esta revisão está em testes. Em grupos grandes, alguns nomes podem ficar sob os botões. Clique diretamente no nome ao convidar e confira a seleção em **Todos** antes de ajustar uma voz. A [homologação em jogo](docs/HOMOLOGATION.md) ainda está pendente.
 
+### AkashicMixer e fones de ouvido
+
+Com o [AkashicMixer](https://github.com/Akashiic/AkashicMixer) instalado no cliente, o canal de voz acompanha o volume geral Akashic e o controle de voz do Mixer. Silenciar esse canal afeta o que você ouve. Use **N** para silenciar o microfone. Veja [como funciona a recuperação de áudio](docs/AUDIO_RECOVERY.md) ao conectar ou desligar um fone.
+
 ## Para servidores
 
 | Componente | Ambiente | Função |

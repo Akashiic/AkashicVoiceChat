@@ -33,28 +33,33 @@ final class VoiceEnvironmentEffects {
                 AkashicVoiceChat.LOG.info("OpenAL EFX unavailable; environmental voice acoustics disabled");
                 return new VoiceEnvironmentEffects(false, 0, 0, 0);
             }
-            int effect = EFX10.alGenEffects();
-            int slot = EFX10.alGenAuxiliaryEffectSlots();
-            int filter = EFX10.alGenFilters();
+            int effect = 0, slot = 0, filter = 0;
             try {
+                effect = EFX10.alGenEffects();
+                slot = EFX10.alGenAuxiliaryEffectSlots();
+                filter = EFX10.alGenFilters();
+                if (effect == 0 || slot == 0 || filter == 0) throw new IllegalStateException("No free EFX resources");
                 EFX10.alEffecti(effect, EFX10.AL_EFFECT_TYPE, EFX10.AL_EFFECT_REVERB);
                 EFX10.alFilteri(filter, EFX10.AL_FILTER_TYPE, EFX10.AL_FILTER_LOWPASS);
                 VoiceEnvironmentEffects effects = new VoiceEnvironmentEffects(true, effect, slot, filter);
                 effects.apply(AcousticProfile.OUTDOOR);
                 AkashicVoiceChat.LOG.info("OpenAL EFX enabled for environmental voice acoustics");
                 return effects;
-            } catch (RuntimeException | LinkageError failure) {
+            } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
                 try {
-                    EFX10.alDeleteFilters(filter);
+                    if (filter != 0) EFX10.alDeleteFilters(filter);
                 } catch (Throwable ignored) {}
                 try {
-                    EFX10.alDeleteAuxiliaryEffectSlots(slot);
+                    if (slot != 0) EFX10.alDeleteAuxiliaryEffectSlots(slot);
                 } catch (Throwable ignored) {}
                 try {
-                    EFX10.alDeleteEffects(effect);
+                    if (effect != 0) EFX10.alDeleteEffects(effect);
                 } catch (Throwable ignored) {}
                 throw failure;
             }
+        } catch (OutOfMemoryError failure) {
+            OpenAlOutputHealth.checkStackFailure(failure);
+            return new VoiceEnvironmentEffects(false, 0, 0, 0);
         } catch (RuntimeException | LinkageError failure) {
             AkashicVoiceChat.LOG.warn("OpenAL EFX probe failed; environmental voice acoustics disabled", failure);
             return new VoiceEnvironmentEffects(false, 0, 0, 0);

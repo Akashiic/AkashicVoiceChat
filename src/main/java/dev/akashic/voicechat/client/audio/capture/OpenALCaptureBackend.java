@@ -3,16 +3,19 @@ package dev.akashic.voicechat.client.audio.capture;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.locks.LockSupport;
 
 import org.lwjgl.BufferUtils;
-import org.lwjgl.openal.AL;
 import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.ALC11;
+import org.lwjgl.openal.ALCcontext;
 import org.lwjgl.openal.ALCdevice;
 
+import dev.akashic.voicechat.client.audio.OpenAlAccess;
 import dev.akashic.voicechat.common.codec.AudioFormatSpec;
 
 public final class OpenALCaptureBackend implements AudioCaptureBackend {
@@ -20,6 +23,7 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
     public static final OpenALCaptureBackend INSTANCE = new OpenALCaptureBackend();
     public static final String ID_PREFIX = "openal:";
 
+    private static final Set<Device> ACTIVE = new HashSet<>();
     private static final int CAPTURE_BUFFER_SAMPLES = AudioFormatSpec.FRAME_SAMPLES * 8;
     private static final long EMPTY_POLL_NANOS = 1_000_000L;
 
@@ -27,7 +31,14 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
 
     @Override
     public AudioCaptureDevice open(String deviceId) throws AudioCaptureException {
-        if (!isOpenAlReady()) {
+        synchronized (OpenAlAccess.LOCK) {
+            return openLocked(deviceId);
+        }
+    }
+
+    private AudioCaptureDevice openLocked(String deviceId) throws AudioCaptureException {
+        ALCcontext owner = OpenAlAccess.context();
+        if (OpenAlAccess.paused() || owner == null) {
             throw new AudioCaptureException("OpenAL is not initialized or unavailable");
         }
         String deviceName = deviceName(deviceId);
@@ -47,7 +58,9 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
                 throw new AudioCaptureException("OpenAL capture start failed with ALC error " + error);
             }
             String description = deviceName.isEmpty() ? defaultDeviceName() : deviceName;
-            return new Device(device, description);
+            Device opened = new Device(device, description, owner);
+            ACTIVE.add(opened);
+            return opened;
         } catch (AudioCaptureException e) {
             safeClose(device);
             throw e;
@@ -61,13 +74,15 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
     @Override
     public List<AudioCaptureDeviceInfo> listDevices() {
         String name = "OpenAL default microphone";
-        if (isOpenAlReady()) {
-            try {
-                String detected = defaultDeviceName();
-                if (!detected.isEmpty()) name = "OpenAL: " + detected;
-            } catch (Throwable failure) {
-                rethrowFatal(failure);
-                // Keep the synthetic default. Enumeration must never break the GUI.
+        synchronized (OpenAlAccess.LOCK) {
+            if (!OpenAlAccess.paused() && OpenAlAccess.context() != null) {
+                try {
+                    String detected = defaultDeviceName();
+                    if (!detected.isEmpty()) name = "OpenAL: " + detected;
+                } catch (Throwable failure) {
+                    rethrowFatal(failure);
+                    // Keep the synthetic default. Enumeration must never break the GUI.
+                }
             }
         }
         return Collections.singletonList(new AudioCaptureDeviceInfo(ID_PREFIX, name));
@@ -76,15 +91,6 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
     @Override
     public String name() {
         return "OpenAL Capture";
-    }
-
-    private static boolean isOpenAlReady() {
-        try {
-            return AL.isCreated();
-        } catch (Throwable failure) {
-            rethrowFatal(failure);
-            return false;
-        }
     }
 
     private static String deviceName(String deviceId) throws AudioCaptureException {
@@ -105,6 +111,13 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
         if (failure instanceof VirtualMachineError) throw (VirtualMachineError) failure;
     }
 
+    /** Release both the meter and live capture before our own restart unloads their driver. */
+    public static void beforeSoundRestart() {
+        synchronized (OpenAlAccess.LOCK) {
+            for (Device capture : ACTIVE.toArray(new Device[0])) capture.close();
+        }
+    }
+
     private static void safeClose(ALCdevice device) {
         if (device == null) return;
         try {
@@ -121,14 +134,15 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
 
     private static final class Device implements AudioCaptureDevice {
 
-        private final Object lock = new Object();
+        private final ALCcontext owner;
         private final ALCdevice device;
         private final String description;
         private final IntBuffer availableScratch = BufferUtils.createIntBuffer(1);
         private final ByteBuffer captureScratch = BufferUtils.createByteBuffer(AudioFormatSpec.FRAME_BYTES_PCM_S16);
         private volatile boolean closed;
 
-        private Device(ALCdevice device, String description) {
+        private Device(ALCdevice device, String description, ALCcontext owner) {
+            this.owner = owner;
             this.device = device;
             this.description = description == null || description.isEmpty() ? "<OpenAL default>" : description;
         }
@@ -136,27 +150,39 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
         @Override
         public int read(byte[] buffer, int offset, int length) {
             if (buffer == null) throw new IllegalArgumentException("buffer");
-            if (offset < 0 || length < 0 || offset + length > buffer.length) {
+            if (offset < 0 || length < 0 || offset > buffer.length - length) {
                 throw new IndexOutOfBoundsException();
             }
             if (length < 2) return 0;
 
+            long since = System.nanoTime();
             while (!closed) {
-                synchronized (lock) {
-                    if (closed) return -1;
-                    int available = availableSamples();
-                    if (available > 0) {
-                        int samples = Math.min(available, Math.min(length / 2, AudioFormatSpec.FRAME_SAMPLES));
-                        int bytes = samples * 2;
-                        captureScratch.clear();
-                        captureScratch.limit(bytes);
-                        ALC11.alcCaptureSamples(device, captureScratch, samples);
-                        captureScratch.position(0);
-                        captureScratch.limit(bytes);
-                        captureScratch.get(buffer, offset, bytes);
-                        return bytes;
+                synchronized (OpenAlAccess.LOCK) {
+                    if (!OpenAlAccess.paused()) {
+                        if (owner != OpenAlAccess.context()) return -1;
+                        try {
+                            if (closed) return -1;
+                            int available = availableSamples();
+                            if (available < 0) return -1;
+                            if (available > 0) {
+                                int samples = Math.min(available, Math.min(length / 2, AudioFormatSpec.FRAME_SAMPLES));
+                                int bytes = samples * 2;
+                                captureScratch.clear();
+                                captureScratch.limit(bytes);
+                                ALC11.alcCaptureSamples(device, captureScratch, samples);
+                                if (ALC10.alcGetError(device) != ALC10.ALC_NO_ERROR) return -1;
+                                captureScratch.position(0);
+                                captureScratch.limit(bytes);
+                                captureScratch.get(buffer, offset, bytes);
+                                return bytes;
+                            }
+                        } catch (RuntimeException | LinkageError lostDevice) {
+                            return -1;
+                        }
                     }
                 }
+                // A disconnected capture device may report zero forever, even with a healthy output.
+                if (System.nanoTime() - since >= 2_000_000_000L) return -1;
                 if (Thread.currentThread()
                     .isInterrupted()) return 0;
                 LockSupport.parkNanos(EMPTY_POLL_NANOS);
@@ -166,9 +192,10 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
 
         private int availableSamples() {
             availableScratch.clear();
-            availableScratch.limit(1);
+            availableScratch.put(0, 0);
             ALC10.alcGetInteger(device, ALC11.ALC_CAPTURE_SAMPLES, availableScratch);
-            return Math.max(0, availableScratch.get(0));
+            if (ALC10.alcGetError(device) != ALC10.ALC_NO_ERROR) return -1;
+            return availableScratch.get(0);
         }
 
         @Override
@@ -183,10 +210,11 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
 
         @Override
         public void close() {
-            if (closed) return;
-            closed = true;
-            synchronized (lock) {
-                safeClose(device);
+            synchronized (OpenAlAccess.LOCK) {
+                if (closed) return;
+                closed = true;
+                ACTIVE.remove(this);
+                OpenAlAccess.cleanup(() -> { if (owner == OpenAlAccess.context()) safeClose(device); });
             }
         }
     }

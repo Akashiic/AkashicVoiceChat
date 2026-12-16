@@ -67,12 +67,12 @@ public final class Client58SourceContractSmoke {
         require(health, "equalsIgnoreCase");
         require(health, "same(currentBound, currentDefault)");
         require(playback, "OUTPUT_UNAVAILABLE_CONFIRMATIONS = 3");
-        require(playback, "outputQuiesced && !weCreatedAl && outputRecovery.claimSharedReload()");
-        require(playback, "if (weCreatedAl && outputRecovery.ownedRestartDue(now))");
-        require(playback, "if (AL.isCreated()) AL.destroy()");
-        require(bootstrap, "mc.getSoundHandler()");
-        require(bootstrap, ".onResourceManagerReload(");
-        require(bootstrap, "mc.getResourceManager()");
+        require(playback, "outputQuiesced && outputRecovery.claimSharedReload()");
+        require(playback, "discardStaleHandles()");
+        require(bootstrap, "MixerBridge.handles(p.outputRecoveryReason())");
+        require(bootstrap, "reloadSoundSystem()");
+        if (playback.contains("AL.destroy(") || playback.contains("AL.create(")
+            || bootstrap.contains("onResourceManagerReload(")) throw new AssertionError("unsafe engine ownership");
         passed++;
     }
 
