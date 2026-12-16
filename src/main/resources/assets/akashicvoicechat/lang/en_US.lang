@@ -1,0 +1,136 @@
+key.akashicvoicechat.category=AkashicVoiceChat
+key.akashicvoicechat.ptt=Push-to-Talk
+key.akashicvoicechat.mute=Toggle microphone
+key.akashicvoicechat.openSettings=Open Voice Chat
+
+akashicvoicechat.gui.done=Done
+
+akashicvoicechat.gui.hub.title=AkashicVoiceChat
+akashicvoicechat.gui.hub.settings=Settings
+akashicvoicechat.gui.hub.group=Group
+
+akashicvoicechat.gui.set.title=Voice Chat Settings
+akashicvoicechat.gui.set.volume=Voice chat volume
+akashicvoicechat.gui.set.micAmp=Microphone amplification
+akashicvoicechat.gui.set.noise=High-pass filter
+akashicvoicechat.gui.set.activation=Activation type
+akashicvoicechat.gui.set.threshold=Voice activation threshold
+akashicvoicechat.gui.set.enableMicTest=Enable microphone testing
+akashicvoicechat.gui.set.disableMicTest=Disable microphone testing
+akashicvoicechat.gui.set.audio3d=3D audio
+akashicvoicechat.gui.set.audio3d.normal=Normal
+akashicvoicechat.gui.set.audio3d.off=Off
+akashicvoicechat.gui.set.indicators=Speaking indicators
+akashicvoicechat.gui.set.selectMic=Select microphone
+akashicvoicechat.gui.set.selectSpeaker=Select speaker
+akashicvoicechat.gui.set.speakerNote1=Voice output follows the current system default automatically.
+akashicvoicechat.gui.set.speakerNote2=Disconnect/reconnect or default-device changes trigger recovery.
+akashicvoicechat.gui.set.speakerDevice=Current output: %s
+akashicvoicechat.gui.set.speakerUnknown=System default
+akashicvoicechat.gui.set.speakerRecovering=Recovering voice output...
+
+akashicvoicechat.gui.group.title=Group
+akashicvoicechat.gui.group.notInOne=You are not in a group yet.
+akashicvoicechat.gui.group.create=Create group
+akashicvoicechat.gui.group.invite=Invite player
+akashicvoicechat.gui.group.leave=Leave group
+akashicvoicechat.gui.group.invitePicker=Invite a player
+akashicvoicechat.gui.group.noOne=No other players online with the mod.
+akashicvoicechat.gui.group.invited=Invited %s.
+akashicvoicechat.gui.group.owner=owner
+akashicvoicechat.gui.invite.title=Group invite
+akashicvoicechat.gui.invite.body=%s invited you to '%s'.
+akashicvoicechat.gui.invite.accept=Accept
+akashicvoicechat.gui.invite.decline=Decline
+
+akashicvoicechat.gui.wizard.title=Welcome to Voice Chat
+akashicvoicechat.gui.wizard.subtitle=Pick a microphone and check the level meter while you speak.
+akashicvoicechat.gui.wizard.device=Microphone
+akashicvoicechat.gui.wizard.testHint=Speak now — the bar should move.
+akashicvoicechat.gui.wizard.noMics=No microphone detected
+
+akashicvoicechat.gui.runWizard=Run setup wizard again
+akashicvoicechat.gui.mode=Mode
+akashicvoicechat.gui.mode.ptt=Push-to-Talk
+akashicvoicechat.gui.mode.voice=Voice
+akashicvoicechat.gui.mode.always=Always on
+akashicvoicechat.gui.mic=Microphone
+akashicvoicechat.gui.muted=Muted
+akashicvoicechat.gui.unmuted=Unmuted
+akashicvoicechat.gui.volume=Volume
+
+# Session-local individual listening controls
+akashicvoicechat.gui.hub.players=Player voices
+akashicvoicechat.gui.speakers.title=Individual voices
+akashicvoicechat.gui.speakers.session=Relative voice volume; this session only
+akashicvoicechat.gui.speakers.search=Search by name or UUID
+akashicvoicechat.gui.speakers.empty=No heard speakers in this list
+akashicvoicechat.gui.speakers.offline=Voice playback is unavailable
+akashicvoicechat.gui.speakers.select=Select a speaker to adjust
+akashicvoicechat.gui.speakers.page=%s / %s  |  %s speakers
+akashicvoicechat.gui.speakers.mute=Mute
+akashicvoicechat.gui.speakers.unmute=Unmute
+akashicvoicechat.gui.speakers.muted=[muted]
+akashicvoicechat.gui.speakers.reset=Default
+akashicvoicechat.gui.speakers.small=Increase the game window size
+
+# Named local Opus targets; existing numeric voice.opusBitrate remains authoritative.
+akashicvoicechat.gui.quality.title=Voice quality
+akashicvoicechat.gui.quality.economy=Economy
+akashicvoicechat.gui.quality.balanced=Balanced
+akashicvoicechat.gui.quality.hd=HD
+akashicvoicechat.gui.quality.detail=Detail
+akashicvoicechat.gui.quality.custom=Custom
+akashicvoicechat.gui.quality.current=Target: %s | %s bit/s
+akashicvoicechat.gui.quality.apply=Applied on the next encoded voice frame
+akashicvoicechat.gui.quality.format=48 kHz mono | 20 ms | variable bitrate
+akashicvoicechat.gui.quality.filter=High-pass filter
+akashicvoicechat.gui.quality.filterHelp=Reduces DC and low-frequency rumble
+akashicvoicechat.gui.quality.notDenoiser=Not a general noise remover or RNNoise
+akashicvoicechat.gui.quality.saveFailed=Changed in memory; saving failed
+akashicvoicechat.gui.quality.small=Increase window size or reduce GUI scale
+
+# Hold-to-talk surface for mouse/touch launchers
+akashicvoicechat.gui.touch.title=Hold to talk
+akashicvoicechat.gui.touch.hold=PRESS AND HOLD TO TALK
+akashicvoicechat.gui.touch.talking=TALKING - RELEASE TO STOP
+akashicvoicechat.gui.touch.enablePtt=Enable Push-to-Talk mode
+akashicvoicechat.gui.touch.pttEnabled=Push-to-Talk mode enabled
+akashicvoicechat.gui.touch.ready=Ready - press and hold
+akashicvoicechat.gui.touch.muted=Microphone is muted
+akashicvoicechat.gui.touch.needsPtt=Enable Push-to-Talk mode first
+akashicvoicechat.gui.touch.offline=Voice connection is offline
+akashicvoicechat.gui.touch.connecting=Voice connection is authenticating
+akashicvoicechat.gui.touch.unfocused=Return focus to the game window
+akashicvoicechat.gui.touch.holdHint=Leaving the button, releasing, losing focus or changing server stops touch PTT
+akashicvoicechat.gui.touch.keyboardHint=Physical Push-to-Talk remains independent
+akashicvoicechat.gui.touch.saveFailed=Mode changed in memory; saving failed
+akashicvoicechat.gui.touch.small=Increase window size or reduce GUI scale
+
+# Client-side aggregate transport diagnostics
+akashicvoicechat.gui.hub.status.offline=Voice: offline
+akashicvoicechat.gui.hub.status.connecting=Voice: connecting | rx %s | streams %s/%s | drops %s
+akashicvoicechat.gui.hub.status.refreshing=Voice: refreshing session | rx %s | streams %s/%s | drops %s
+akashicvoicechat.gui.hub.status.online=Voice: online | rx %s | streams %s/%s | drops %s
+
+# Jade
+akashicvoicechat.gui.set.theme=Icon theme: %s
+akashicvoicechat.gui.hub.sound=Sound
+akashicvoicechat.gui.hub.quality=Quality
+akashicvoicechat.gui.hub.touch=Touch
+akashicvoicechat.gui.hub.solo=Solo
+akashicvoicechat.gui.hub.member=Member
+akashicvoicechat.gui.hub.noGroup=No group
+akashicvoicechat.gui.hub.back=Back to game
+akashicvoicechat.gui.hub.all=All
+akashicvoicechat.gui.hub.master=Master
+akashicvoicechat.gui.hub.talking=Talking
+akashicvoicechat.gui.hub.online=Connected
+akashicvoicechat.gui.hub.offline=Offline
+akashicvoicechat.gui.hub.refreshing=Reconnecting
+akashicvoicechat.gui.hub.connecting=Connecting
+akashicvoicechat.gui.hub.manage=Manage group
+akashicvoicechat.gui.hub.shortSettings=Settings
+akashicvoicechat.gui.hub.shortMic=Mic
+akashicvoicechat.gui.hub.touchLabel=Touch to talk
+akashicvoicechat.gui.hub.masterLabel=Master volume

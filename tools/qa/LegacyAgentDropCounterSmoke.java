@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.server.agent;
+package dev.akashic.voicechat.server.agent;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -8,8 +8,8 @@ import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 /** Deterministic bounded-queue test; no Minecraft process or physical audio device. */
 public final class LegacyAgentDropCounterSmoke {

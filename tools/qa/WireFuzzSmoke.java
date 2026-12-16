@@ -1,15 +1,15 @@
 import java.nio.ByteBuffer;
 import java.util.Random;
 
-import dev.akashic.voice.voice.common.AuthAckPacket;
-import dev.akashic.voice.voice.common.HandshakePackets;
-import dev.akashic.voice.voice.common.KeepAlivePacket;
-import dev.akashic.voice.voice.common.MicFramePacket;
-import dev.akashic.voice.voice.common.SoundFramePacket;
-import dev.akashic.voice.voice.common.SoundFrameV2Packet;
-import dev.akashic.voice.voice.common.WireProtocol;
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.AkashicVoiceChatAuthAckPacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatHandshakePackets;
+import dev.akashic.voicechat.common.AkashicVoiceChatKeepAlivePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundFramePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundFrameV2Packet;
+import dev.akashic.voicechat.common.WireProtocol;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 public final class WireFuzzSmoke {
     public static void main(String[] args) throws Exception {
@@ -21,14 +21,14 @@ public final class WireFuzzSmoke {
             random.nextBytes(data);
             ByteBuffer b = ByteBuffer.wrap(data);
             WireProtocol.peekHeader(b);
-            HandshakePackets.readHello(ByteBuffer.wrap(data));
-            HandshakePackets.readChallenge(ByteBuffer.wrap(data));
-            HandshakePackets.readAuthResponse(ByteBuffer.wrap(data));
-            AuthAckPacket.read(ByteBuffer.wrap(data));
-            KeepAlivePacket.read(ByteBuffer.wrap(data));
-            MicFramePacket.read(ByteBuffer.wrap(data));
-            SoundFramePacket.read(ByteBuffer.wrap(data));
-            SoundFrameV2Packet.read(ByteBuffer.wrap(data));
+            AkashicVoiceChatHandshakePackets.readHello(ByteBuffer.wrap(data));
+            AkashicVoiceChatHandshakePackets.readChallenge(ByteBuffer.wrap(data));
+            AkashicVoiceChatHandshakePackets.readAuthResponse(ByteBuffer.wrap(data));
+            AkashicVoiceChatAuthAckPacket.read(ByteBuffer.wrap(data));
+            AkashicVoiceChatKeepAlivePacket.read(ByteBuffer.wrap(data));
+            AkashicVoiceChatMicFramePacket.read(ByteBuffer.wrap(data));
+            AkashicVoiceChatSoundFramePacket.read(ByteBuffer.wrap(data));
+            AkashicVoiceChatSoundFrameV2Packet.read(ByteBuffer.wrap(data));
         }
         byte[] master = new byte[SessionKeys.MASTER_SECRET_BYTES];
         byte[] cn = new byte[SessionKeys.HANDSHAKE_NONCE_BYTES];

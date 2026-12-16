@@ -1,10 +1,10 @@
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.common.codec.OpusCodecFactory;
-import dev.akashic.voice.voice.common.codec.OpusEncoder;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.common.codec.OpusCodecFactory;
+import dev.akashic.voicechat.common.codec.OpusEncoder;
 
 public final class CodecBackendStrictSmoke {
     public static void main(String[] args) {
-        AkashicVoiceConfig.setOpusBackend("auto");
+        AkashicVoiceChatConfig.setOpusBackend("auto");
         OpusCodecFactory.resetBackendProbeForTests();
         OpusEncoder fallback = OpusCodecFactory.createEncoder();
         fallback.close();
@@ -12,7 +12,7 @@ public final class CodecBackendStrictSmoke {
             throw new AssertionError("auto mode did not fall back before strict transition");
         }
 
-        AkashicVoiceConfig.setOpusBackend("native");
+        AkashicVoiceChatConfig.setOpusBackend("native");
         try {
             OpusCodecFactory.createEncoder();
             throw new AssertionError("native-required mode unexpectedly fell back");

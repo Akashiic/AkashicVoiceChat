@@ -1,13 +1,13 @@
-package dev.akashic.voice.voice.common;
+package dev.akashic.voicechat.common;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.UUID;
 
-import dev.akashic.voice.voice.common.codec.AudioFormatSpec;
-import dev.akashic.voice.voice.common.crypto.HandshakeProof;
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.codec.AudioFormatSpec;
+import dev.akashic.voicechat.common.crypto.HandshakeProof;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 public final class SessionIdentitySmoke {
     private static int passed;
@@ -21,7 +21,7 @@ public final class SessionIdentitySmoke {
         keyDomainSeparation(); pass("session_key_domain_separation");
         boundCrypto(); pass("session_bound_crypto");
         tamperDoesNotAdvanceReplay(); pass("session_tamper_replay");
-        legacyVectorUnchanged(); pass("legacy_vector_unchanged");
+        akashicVoiceChatV1Vector(); pass("akashicvoicechat_v1_vector");
         mtuExact(); pass("session_v3_exact_1200");
         System.out.println("SESSION_IDENTITY_OK scenarios=" + passed);
     }
@@ -29,22 +29,22 @@ public final class SessionIdentitySmoke {
     private static void handshakeRoundTrip() {
         UUID sid = new UUID(11L, 12L), pid = new UUID(21L, 22L);
         byte[] cn = filled(16, 3), sn = filled(16, 4), proof = filled(32, 5);
-        ByteBuffer hello = ByteBuffer.allocate(SessionHandshakePackets.HELLO_BYTES);
-        SessionHandshakePackets.writeHello(hello, sid, pid, cn);
-        check(hello.position() == SessionHandshakePackets.HELLO_BYTES, "hello size");
-        SessionHandshakePackets.Hello readHello = SessionHandshakePackets.readHello(flip(hello));
+        ByteBuffer hello = ByteBuffer.allocate(AkashicVoiceChatSessionHandshakePackets.HELLO_BYTES);
+        AkashicVoiceChatSessionHandshakePackets.writeHello(hello, sid, pid, cn);
+        check(hello.position() == AkashicVoiceChatSessionHandshakePackets.HELLO_BYTES, "hello size");
+        AkashicVoiceChatSessionHandshakePackets.Hello readHello = AkashicVoiceChatSessionHandshakePackets.readHello(flip(hello));
         check(readHello != null && sid.equals(readHello.sessionId) && pid.equals(readHello.playerId), "hello ids");
         check(Arrays.equals(cn, readHello.clientNonce), "hello nonce");
 
-        ByteBuffer challenge = ByteBuffer.allocate(SessionHandshakePackets.CHALLENGE_BYTES);
-        SessionHandshakePackets.writeChallenge(challenge, sid, sn, proof);
-        SessionHandshakePackets.Challenge readChallenge = SessionHandshakePackets.readChallenge(flip(challenge));
+        ByteBuffer challenge = ByteBuffer.allocate(AkashicVoiceChatSessionHandshakePackets.CHALLENGE_BYTES);
+        AkashicVoiceChatSessionHandshakePackets.writeChallenge(challenge, sid, sn, proof);
+        AkashicVoiceChatSessionHandshakePackets.Challenge readChallenge = AkashicVoiceChatSessionHandshakePackets.readChallenge(flip(challenge));
         check(readChallenge != null && sid.equals(readChallenge.sessionId), "challenge session");
         check(Arrays.equals(sn, readChallenge.serverNonce) && Arrays.equals(proof, readChallenge.serverProof), "challenge body");
 
-        ByteBuffer auth = ByteBuffer.allocate(SessionHandshakePackets.AUTH_RESPONSE_BYTES);
-        SessionHandshakePackets.writeAuthResponse(auth, sid, proof);
-        SessionHandshakePackets.AuthResponse readAuth = SessionHandshakePackets.readAuthResponse(flip(auth));
+        ByteBuffer auth = ByteBuffer.allocate(AkashicVoiceChatSessionHandshakePackets.AUTH_RESPONSE_BYTES);
+        AkashicVoiceChatSessionHandshakePackets.writeAuthResponse(auth, sid, proof);
+        AkashicVoiceChatSessionHandshakePackets.AuthResponse readAuth = AkashicVoiceChatSessionHandshakePackets.readAuthResponse(flip(auth));
         check(readAuth != null && sid.equals(readAuth.sessionId) && Arrays.equals(proof, readAuth.clientProof), "auth body");
     }
 
@@ -81,7 +81,8 @@ public final class SessionIdentitySmoke {
         pair.close();
     }
 
-    private static void legacyVectorUnchanged() throws Exception {
+    private static void akashicVoiceChatV1Vector() throws Exception {
+        // HKDF-SHA256 with AkashicVoiceChat/session/v1, then AES-GCM at counter zero.
         byte[] master=new byte[32],cn=new byte[16],sn=new byte[16];
         for(int i=0;i<master.length;i++) master[i]=(byte)(i*3+1);
         for(int i=0;i<cn.length;i++) cn[i]=(byte)(0x40+i);
@@ -90,15 +91,15 @@ public final class SessionIdentitySmoke {
         ByteBuffer plain=ByteBuffer.allocate(64); plain.put("legacy-vector".getBytes("UTF-8"));
         ByteBuffer wire=ByteBuffer.allocate(128); check(crypto.seal(plain,wire),"legacy seal");
         check(hex(Arrays.copyOf(wire.array(),wire.position())).equals(
-            "41560104000000000000000086d6d0adcd26ee39e0deeac88045725c028d8639c45dc68d3c7ef63d57"),
-            "legacy crypto bytes changed");
+            "41560104000000000000000036af794351210b832fca4d2735feb30aeb2c46733015513dfb7317443b"),
+            "AkashicVoiceChat/session/v1 crypto bytes changed");
         crypto.close();
     }
 
     private static void mtuExact() throws Exception {
         byte[] opus=new byte[AudioFormatSpec.MAX_OPUS_PAYLOAD];
-        SoundFrameV2Packet v2=new SoundFrameV2Packet(new UUID(71L,72L),true,false,1F,2F,3F,48F,7,opus);
-        SoundFrameV3Packet v3=new SoundFrameV3Packet(1L,v2);
+        AkashicVoiceChatSoundFrameV2Packet v2=new AkashicVoiceChatSoundFrameV2Packet(new UUID(71L,72L),true,false,1F,2F,3F,48F,7,opus);
+        AkashicVoiceChatSoundFrameV3Packet v3=new AkashicVoiceChatSoundFrameV3Packet(1L,v2);
         check(AudioFormatSpec.MAX_OPUS_PAYLOAD==1108,"session Opus budget");
         check(v3.byteSize()==WireProtocol.MAX_SESSION_ENCRYPTED_PLAINTEXT_BYTES,"session plaintext budget");
         ByteBuffer plain=ByteBuffer.allocate(1500); v3.write(plain);

@@ -2,11 +2,11 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.UUID;
 
-import dev.akashic.voice.voice.common.crypto.HandshakeProof;
-import dev.akashic.voice.voice.common.crypto.HkdfSha256;
-import dev.akashic.voice.voice.common.crypto.ReplayWindow;
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.crypto.HandshakeProof;
+import dev.akashic.voicechat.common.crypto.HkdfSha256;
+import dev.akashic.voicechat.common.crypto.ReplayWindow;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 public final class CryptoSessionSmoke {
     private static void require(boolean value, String message) {

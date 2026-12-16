@@ -1,6 +1,6 @@
 # Cross-server radio
 
-CLIENT25 adds an ephemeral, proxy-authoritative radio layer to Akashic Voice.
+CLIENT25 adds an ephemeral, proxy-authoritative radio layer to AkashicVoiceChat.
 It does not change the wire protocol and does not inject addon callbacks into the media hot path.
 
 ## Player commands
@@ -10,7 +10,7 @@ It does not change the wire protocol and does not inject addon callbacks into th
 - `/avradio tune <channel>`
 - `/avradio leave`
 
-Permission: `akashicvoice.radio.use`.
+Permission: `akashicvoicechat.radio.use`.
 
 Channel names are normalized to lowercase ASCII and may contain only `a-z`, `0-9`, `_`, and `-`.
 Length is 1-24 characters.

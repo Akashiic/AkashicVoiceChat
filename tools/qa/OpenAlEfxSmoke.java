@@ -1,8 +1,8 @@
-package dev.akashic.voice.voice.client.playback;
+package dev.akashic.voicechat.client.playback;
 
 import org.lwjgl.openal.AL;
 
-import dev.akashic.voice.voice.client.acoustics.AcousticProfile;
+import dev.akashic.voicechat.client.acoustics.AcousticProfile;
 
 /** Opens an isolated OpenAL context; never starts Minecraft or microphone capture. */
 public final class OpenAlEfxSmoke {

@@ -1,11 +1,11 @@
-package dev.akashic.voice.voice.client;
+package dev.akashic.voicechat.client;
 
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
-import dev.akashic.voice.voice.client.audio.capture.*;
-import dev.akashic.voice.voice.common.codec.OpusEncoder;
+import dev.akashic.voicechat.client.audio.capture.*;
+import dev.akashic.voicechat.common.codec.OpusEncoder;
 
 /** Production capture worker, deterministic barriers; no physical audio or game startup. */
 public final class CaptureAuthorizationSmoke {
@@ -150,7 +150,7 @@ public final class CaptureAuthorizationSmoke {
                 try { loop.invoke(mic,session); }
                 catch (InvocationTargetException e) { failure.set(e.getCause()); }
                 catch (Throwable e) { failure.set(e); }
-            },"AkashicVoice-QA-Authorization");worker.setDaemon(true);worker.start();
+            },"AkashicVoiceChat-QA-Authorization");worker.setDaemon(true);worker.start();
         }
         void await() throws Exception {
             worker.join(10000);check(!worker.isAlive(),"capture worker stuck");

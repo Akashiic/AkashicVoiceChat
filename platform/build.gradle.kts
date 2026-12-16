@@ -3,7 +3,7 @@ plugins {
 }
 
 allprojects {
-    group = "dev.akashic.voice"
+    group = "dev.akashic.voicechat"
     version = "0.1.0-SNAPSHOT"
 
     repositories {
@@ -15,6 +15,10 @@ allprojects {
 
 subprojects {
     apply(plugin = "java-library")
+
+    tasks.withType<Jar>().configureEach {
+        archiveBaseName.set("akashicvoicechat-${project.name}")
+    }
 
     extensions.configure<JavaPluginExtension> {
         toolchain.languageVersion.set(JavaLanguageVersion.of(21))

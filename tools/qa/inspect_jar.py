@@ -23,7 +23,7 @@ with zipfile.ZipFile(jar) as zf:
             raise SystemExit("invalid class header: " + name)
         major = struct.unpack(">H", data[6:8])[0]
         majors[major] += 1
-        if name.startswith("dev/akashic/voice/"):
+        if name.startswith("dev/akashic/voicechat/"):
             project_majors[major] += 1
 
 print("jar=", jar)

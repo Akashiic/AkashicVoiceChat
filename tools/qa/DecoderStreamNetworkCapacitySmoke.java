@@ -1,26 +1,26 @@
-package dev.akashic.voice.voice.client.playback;
+package dev.akashic.voicechat.client.playback;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.UUID;
 
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.client.VoiceClient;
-import dev.akashic.voice.voice.client.jitter.DecoderStream;
-import dev.akashic.voice.voice.client.playback.EpochClientFlowSmoke.Fixture;
-import dev.akashic.voice.voice.common.SoundFrameV2Packet;
-import dev.akashic.voice.voice.common.SoundFrameV3Packet;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.client.VoiceClient;
+import dev.akashic.voicechat.client.jitter.DecoderStream;
+import dev.akashic.voicechat.client.playback.EpochClientFlowSmoke.Fixture;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundFrameV2Packet;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundFrameV3Packet;
 
 /** Encrypted VoiceClient path at decoder capacity. Physical output remains a test sink. */
 public final class DecoderStreamNetworkCapacitySmoke {
     private DecoderStreamNetworkCapacitySmoke() {}
 
     public static void main(String[] args) throws Exception {
-        String backend = AkashicVoiceConfig.opusBackend();
-        AkashicVoiceConfig.setOpusBackend("java");
+        String backend = AkashicVoiceChatConfig.opusBackend();
+        AkashicVoiceChatConfig.setOpusBackend("java");
         try (Fixture f = new Fixture()) {
             f.offer();
-            SoundFrameV2Packet template = f.frame(new UUID(7L, 7L), 0);
+            AkashicVoiceChatSoundFrameV2Packet template = f.frame(new UUID(7L, 7L), 0);
             byte[] opus = Arrays.copyOfRange(template.opusData, template.opusOffset,
                 template.opusOffset + template.opusLength);
             UUID first = null;
@@ -45,16 +45,16 @@ public final class DecoderStreamNetworkCapacitySmoke {
                 "same epoch did not recover after slot release");
             check(f.client.decoderStreamCapacityDropCount() == 1L, "recovery counted as another drop");
         } finally {
-            AkashicVoiceConfig.setOpusBackend(backend);
+            AkashicVoiceChatConfig.setOpusBackend(backend);
         }
         System.out.println("DECODER_STREAM_NETWORK_CAPACITY_OK cap=256");
     }
 
     private static byte[] frame(Fixture f, UUID sender, long epoch, int sequence, byte[] opus) {
-        SoundFrameV2Packet inner = new SoundFrameV2Packet(
+        AkashicVoiceChatSoundFrameV2Packet inner = new AkashicVoiceChatSoundFrameV2Packet(
             sender, true, false, 1F, 2F, 3F, 16F, sequence, opus);
         ByteBuffer plain = ByteBuffer.allocate(1500);
-        new SoundFrameV3Packet(epoch, inner).write(plain);
+        new AkashicVoiceChatSoundFrameV3Packet(epoch, inner).write(plain);
         return f.seal(plain);
     }
 

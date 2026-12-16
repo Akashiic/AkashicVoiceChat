@@ -1,9 +1,9 @@
-package dev.akashic.voice.voice.client.acoustics;
+package dev.akashic.voicechat.client.acoustics;
 
 import java.util.UUID;
 
-import dev.akashic.voice.voice.client.MicGate;
-import dev.akashic.voice.voice.client.talk.TalkCache;
+import dev.akashic.voicechat.client.MicGate;
+import dev.akashic.voicechat.client.talk.TalkCache;
 
 public final class Client57VisualAcousticsSmoke {
     interface Scenario { void run() throws Exception; }

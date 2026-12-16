@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.client.talk;
+package dev.akashic.voicechat.client.talk;
 
 import java.lang.reflect.Field;
 import java.util.Map;
@@ -81,7 +81,7 @@ public final class TalkCacheBoundedSmoke {
                 } catch (Throwable error) {
                     failure.compareAndSet(null, error);
                 }
-            }, "AkashicVoice-QA-TalkCache-" + t);
+            }, "AkashicVoiceChat-QA-TalkCache-" + t);
             threads[t].start();
         }
         start.countDown();

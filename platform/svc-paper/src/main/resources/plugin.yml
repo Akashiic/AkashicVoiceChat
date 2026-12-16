@@ -1,16 +1,16 @@
-name: AkashicVoiceBridge
+name: AkashicVoiceChatBridge
 version: 0.1.0-SNAPSHOT
-main: dev.akashic.voice.platform.svc.AkashicVoiceBridgePlugin
+main: dev.akashic.voicechat.platform.svc.AkashicVoiceChatBridgePlugin
 api-version: '1.21'
 depend: [voicechat]
-authors: [RedeAkashic]
-description: Akashic Voice to Simple Voice Chat interoperability adapter
+authors: [Akashiic, RedeAkashic]
+description: AkashicVoiceChat to Simple Voice Chat interoperability adapter
 commands:
   avbridge:
-    description: Show Akashic Voice SVC bridge health
+    description: Show AkashicVoiceChat SVC bridge health
     usage: /avbridge status
-    permission: akashicvoice.bridge.status
+    permission: akashicvoicechat.bridge.status
 permissions:
-  akashicvoice.bridge.status:
-    description: View Akashic Voice bridge diagnostics
+  akashicvoicechat.bridge.status:
+    description: View AkashicVoiceChat bridge diagnostics
     default: op

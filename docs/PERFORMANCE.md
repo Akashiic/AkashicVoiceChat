@@ -1,4 +1,4 @@
-# Akashic Voice - Performance Baseline
+# AkashicVoiceChat - Performance Baseline
 
 This document records measurements, not assumptions. Results are local baselines used to compare patches; they are not universal hardware claims.
 
@@ -60,7 +60,7 @@ Android is not a listed native target. Pojav/Amethyst therefore remains a separa
 
 ## Memory bounding
 
-The native decoder wrapper requires an exact-length encoded array. Akashic Voice keeps at most 8 reusable packet-size scratch arrays per remote decoder instead of retaining one array for every possible Opus length. The stress smoke forced 128 different lengths and still retained exactly 8 slots (996 bytes in that run).
+The native decoder wrapper requires an exact-length encoded array. AkashicVoiceChat keeps at most 8 reusable packet-size scratch arrays per remote decoder instead of retaining one array for every possible Opus length. The stress smoke forced 128 different lengths and still retained exactly 8 slots (996 bytes in that run).
 
 PCM playback remains bounded by the 128-frame preallocated pool and the fixed per-speaker jitter ring.
 

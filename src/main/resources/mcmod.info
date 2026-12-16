@@ -8,7 +8,7 @@
     "mcversion": "${minecraftVersion}",
     "url": "",
     "updateUrl": "",
-    "authorList": ["Akashic Voice contributors", "Julius Meinking (ProxyChat upstream)"],
+    "authorList": ["Akashiic", "AkashicVoiceChat contributors", "Julius Meinking (ProxyChat upstream)"],
     "credits": "Derived from ProxyChat under the MIT License. Opus codec provided by the Concentus project.",
     "logoFile": "",
     "screenshots": [],

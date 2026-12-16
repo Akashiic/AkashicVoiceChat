@@ -1,8 +1,8 @@
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.common.codec.AudioFormatSpec;
-import dev.akashic.voice.voice.common.codec.OpusCodecFactory;
-import dev.akashic.voice.voice.common.codec.OpusDecoder;
-import dev.akashic.voice.voice.common.codec.OpusEncoder;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.common.codec.AudioFormatSpec;
+import dev.akashic.voicechat.common.codec.OpusCodecFactory;
+import dev.akashic.voicechat.common.codec.OpusDecoder;
+import dev.akashic.voicechat.common.codec.OpusEncoder;
 
 public final class CodecBackendSmoke {
     private static void require(boolean value, String message) {
@@ -12,7 +12,7 @@ public final class CodecBackendSmoke {
     public static void main(String[] args) {
         String mode = args.length > 0 ? args[0] : "auto";
         String expected = args.length > 1 ? args[1] : "native-libopus";
-        AkashicVoiceConfig.setOpusBackend(mode);
+        AkashicVoiceChatConfig.setOpusBackend(mode);
         OpusCodecFactory.resetBackendProbeForTests();
 
         short[] pcm = new short[AudioFormatSpec.FRAME_SAMPLES];

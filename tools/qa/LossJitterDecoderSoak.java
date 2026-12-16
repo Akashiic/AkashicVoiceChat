@@ -1,18 +1,18 @@
-package dev.akashic.voice.voice.client.jitter;
+package dev.akashic.voicechat.client.jitter;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
-import dev.akashic.voice.voice.common.SoundFrameV2Packet;
-import dev.akashic.voice.voice.common.codec.AudioFormatSpec;
-import dev.akashic.voice.voice.common.codec.ConcentusOpusDecoder;
-import dev.akashic.voice.voice.common.codec.ConcentusOpusEncoder;
-import dev.akashic.voice.voice.common.codec.NativeOpusDecoder;
-import dev.akashic.voice.voice.common.codec.NativeOpusEncoder;
-import dev.akashic.voice.voice.common.codec.OpusDecoder;
-import dev.akashic.voice.voice.common.codec.OpusEncoder;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundFrameV2Packet;
+import dev.akashic.voicechat.common.codec.AudioFormatSpec;
+import dev.akashic.voicechat.common.codec.ConcentusOpusDecoder;
+import dev.akashic.voicechat.common.codec.ConcentusOpusEncoder;
+import dev.akashic.voicechat.common.codec.NativeOpusDecoder;
+import dev.akashic.voicechat.common.codec.NativeOpusEncoder;
+import dev.akashic.voicechat.common.codec.OpusDecoder;
+import dev.akashic.voicechat.common.codec.OpusEncoder;
 
 /** Decoder/jitter/PLC soak. It opens no Minecraft window and no audio device. */
 public final class LossJitterDecoderSoak {
@@ -90,7 +90,7 @@ public final class LossJitterDecoderSoak {
     }
 
     private static void offer(DecoderStream stream, Packet packet, long now) {
-        SoundFrameV2Packet frame = new SoundFrameV2Packet(
+        AkashicVoiceChatSoundFrameV2Packet frame = new AkashicVoiceChatSoundFrameV2Packet(
             SENDER, true, false, 12F, 64F, -9F, 24F, packet.sequence, packet.opus);
         stream.offer(frame, now, null);
     }

@@ -1,10 +1,11 @@
+import json
 import struct
 import sys
 import zipfile
 from pathlib import PurePosixPath
 
 if len(sys.argv) != 2:
-    raise SystemExit("usage: DistributionJarSmoke.py <akashicvoice.jar>")
+    raise SystemExit("usage: DistributionJarSmoke.py <akashicvoicechat.jar>")
 
 jar = sys.argv[1]
 expected_jni = {
@@ -33,6 +34,30 @@ required_notices = {
 
 with zipfile.ZipFile(jar) as zf:
     names = set(zf.namelist())
+    mod = json.loads(zf.read("mcmod.info"))["modList"][0]
+    if (mod["modid"], mod["name"]) != ("akashicvoicechat", "AkashicVoiceChat"):
+        raise SystemExit("unexpected Forge mod identity")
+    required = {
+        "dev/akashic/voicechat/AkashicVoiceChat.class",
+        "dev/akashic/voicechat/network/AkashicVoiceChatChannel.class",
+        "dev/akashic/voicechat/network/packets/AkashicVoiceChatPacketRequestSecret.class",
+        "dev/akashic/voicechat/common/AkashicVoiceChatMicFramePacket.class",
+        "dev/akashic/voicechat/client/gui/GuiVoiceChatHub.class",
+        "dev/akashic/voicechat/client/gui/JadeLayout.class",
+        "dev/akashic/voicechat/client/gui/widget/IconRenderer.class",
+        "assets/akashicvoicechat/textures/gui/brisa.png",
+        "assets/akashicvoicechat/textures/gui/brisa.png.mcmeta",
+        "assets/akashicvoicechat/textures/gui/gelo.png",
+        "assets/akashicvoicechat/textures/gui/gelo.png.mcmeta",
+        "assets/akashicvoicechat/textures/gui/jade.png",
+        "assets/akashicvoicechat/lang/en_US.lang",
+        "assets/akashicvoicechat/lang/de_DE.lang",
+        "assets/akashicvoicechat/lang/pt_BR.lang",
+    }
+    if required - names:
+        raise SystemExit("missing AkashicVoiceChat entries: %r" % sorted(required - names))
+    if any(n.startswith(("dev/akashic/voice/", "assets/akashicvoice/")) for n in names):
+        raise SystemExit("stale namespace in distribution")
     jni = {n for n in names if n.startswith("com/plasmoverse/opus/") and n.endswith(".class")}
     natives = {n for n in names if n.startswith("natives/") and n.endswith((".dll", ".so", ".dylib"))}
     if jni != expected_jni:

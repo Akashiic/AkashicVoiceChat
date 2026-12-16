@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.client.playback;
+package dev.akashic.voicechat.client.playback;
 
 import org.lwjgl.openal.AL;
 

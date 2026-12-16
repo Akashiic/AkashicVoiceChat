@@ -1,12 +1,12 @@
-package dev.akashic.voice.voice.client;
+package dev.akashic.voicechat.client;
 
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
-import dev.akashic.voice.voice.client.MicSequenceRecoverySmoke.Fixture;
-import dev.akashic.voice.voice.common.MicFramePacket;
-import dev.akashic.voice.voice.common.crypto.*;
+import dev.akashic.voicechat.client.MicSequenceRecoverySmoke.Fixture;
+import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
+import dev.akashic.voicechat.common.crypto.*;
 
 /** Actual capture sink, VoiceClient, AES-GCM and loopback UDP. Never opens a microphone. */
 public final class TransmitBoundarySmoke {
@@ -56,8 +56,8 @@ public final class TransmitBoundarySmoke {
             java.net.DatagramPacket wire=new java.net.DatagramPacket(new byte[1500],1500);
             f.receiver.receive(wire);java.nio.ByteBuffer plain=java.nio.ByteBuffer.allocate(1500);
             check(f.serverCrypto.open(java.nio.ByteBuffer.wrap(wire.getData(),0,wire.getLength()),plain),"capture ciphertext rejected");
-            check(plain.get()==dev.akashic.voice.voice.common.WirePacketType.MIC_FRAME,"wrong capture packet type");
-            MicFramePacket packet=MicFramePacket.read(plain);
+            check(plain.get()==dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType.MIC_FRAME,"wrong capture packet type");
+            AkashicVoiceChatMicFramePacket packet=AkashicVoiceChatMicFramePacket.read(plain);
             check(packet!=null && packet.sequence==0 && packet.opusLength==1 && packet.opusData[packet.opusOffset]==7,
                 "fresh captured payload or sequence changed");
             check(f.clientCrypto.nextSendCounter()==1,"cancelled capture reached encryption");
@@ -95,7 +95,7 @@ public final class TransmitBoundarySmoke {
     static void normal()throws Exception {
         try(Fixture f=new Fixture()) {
             check(send(f,f.sink,MicGate.transmissionState()),"authorized frame blocked");
-            MicFramePacket p=f.receiveFrame();check(p.sequence==0,"capture-local sequence reached network");
+            AkashicVoiceChatMicFramePacket p=f.receiveFrame();check(p.sequence==0,"capture-local sequence reached network");
             check(Arrays.equals(f.opus,Arrays.copyOfRange(p.opusData,p.opusOffset,p.opusOffset+p.opusLength)),"payload changed");
         }
     }
@@ -112,7 +112,7 @@ public final class TransmitBoundarySmoke {
             AtomicReference<Throwable> failure=new AtomicReference<Throwable>();AtomicBoolean result=new AtomicBoolean(true);
             Thread thread=new Thread(()->{
                 try{result.set(send(f,f.sink,token));}catch(Throwable t){failure.set(t);}
-            },"AkashicVoice-QA-SendBarrier");thread.setDaemon(true);
+            },"AkashicVoiceChat-QA-SendBarrier");thread.setDaemon(true);
             synchronized(get(f.client,"sendLock")) {
                 thread.start();long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
                 while(thread.getState()!=Thread.State.BLOCKED && thread.isAlive() && System.nanoTime()<deadline)Thread.yield();

@@ -1,0 +1,844 @@
+package dev.akashic.voicechat.client;
+
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.SocketAddress;
+import java.net.SocketException;
+import java.nio.ByteBuffer;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+import dev.akashic.voicechat.AkashicVoiceChat;
+import dev.akashic.voicechat.client.audio.capture.AudioCaptureException;
+import dev.akashic.voicechat.client.jitter.DecoderStream;
+import dev.akashic.voicechat.client.playback.AudioPlayback;
+import dev.akashic.voicechat.client.talk.TalkCache;
+import dev.akashic.voicechat.common.AkashicVoiceChatAuthAckPacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatHandshakePackets;
+import dev.akashic.voicechat.common.AkashicVoiceChatKeepAlivePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatSessionHandshakePackets;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundFramePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundFrameV2Packet;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundFrameV3Packet;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundResetPacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundResetV3Packet;
+import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
+import dev.akashic.voicechat.common.StreamEpochTracker;
+import dev.akashic.voicechat.common.VoiceCapabilities;
+import dev.akashic.voicechat.common.WireProtocol;
+import dev.akashic.voicechat.common.crypto.HandshakeProof;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
+
+public final class VoiceClient {
+
+    private enum HandshakeStage {
+        HELLO,
+        AUTH_RESPONSE,
+        AUTHENTICATED
+    }
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int MAX_DATAGRAM_BYTES = 1500;
+    private static final long HANDSHAKE_RETRY_NANOS = 1_000_000_000L;
+    private static final long HANDSHAKE_TIMEOUT_NANOS = 12_000_000_000L;
+    private static final long RECOVERY_HANDSHAKE_TIMEOUT_NANOS = 6_000_000_000L;
+    private static final long KEEPALIVE_INTERVAL_NANOS = 1_000_000_000L;
+    private static final long SERVER_TIMEOUT_NANOS = 8_000_000_000L;
+    private static final long MAINTENANCE_SLEEP_MILLIS = 20L;
+    static final int MAX_DECODER_STREAMS = 256;
+    private static final long STREAM_IDLE_NANOS = 30_000_000_000L;
+    private static final long MIC_RETRY_NANOS = 3_000_000_000L;
+
+    private final UUID playerId;
+    private final UUID sessionId;
+    private final byte[] masterSecret;
+    private final InetAddress serverHost;
+    private final int serverPort;
+    private final Object sendLock = new Object();
+    private final Object handshakeLock = new Object();
+    private final ByteBuffer innerSendBuffer = ByteBuffer.allocate(MAX_DATAGRAM_BYTES);
+    private final ByteBuffer encryptedSendBuffer = ByteBuffer.allocate(MAX_DATAGRAM_BYTES);
+    private final ByteBuffer handshakeSendBuffer = ByteBuffer.allocate(128);
+    private final ByteBuffer decryptBuffer = ByteBuffer.allocate(MAX_DATAGRAM_BYTES);
+    private final DatagramPacket outboundPacket = new DatagramPacket(new byte[0], 0);
+    private final Map<UUID, DecoderStream> decoderStreams = new ConcurrentHashMap<>();
+    private final AtomicLong receivedFrames = new AtomicLong();
+    private final AtomicLong decoderStreamCapacityDrops = new AtomicLong();
+    private final StreamEpochTracker remoteEpochs = new StreamEpochTracker();
+    private final AtomicLong nextPlaybackEpoch = new AtomicLong();
+    private SessionCrypto streamCrypto;
+    private volatile SessionCrypto capabilityCrypto;
+    private volatile boolean capabilitiesAcknowledged;
+    private int capabilityOffers;
+    private long lastCapabilityOffer;
+    // Guarded by sendLock. Capture restarts must not rewind a live remote stream.
+    private int nextMicSequence;
+
+    private DatagramSocket socket;
+    private SocketAddress serverAddress;
+    private volatile MicCapture micCapture;
+    private volatile MicCapture.FrameSink activeCaptureSink;
+    private AudioPlayback playback;
+    private Thread receiveThread;
+    private Thread maintenanceThread;
+
+    private volatile boolean running;
+    private volatile boolean authenticated;
+    private volatile boolean freshBootstrapRequired;
+    private volatile boolean recoveryHandshake;
+    private volatile boolean closed;
+    private volatile HandshakeStage handshakeStage = HandshakeStage.HELLO;
+    private volatile byte[] clientNonce;
+    private volatile byte[] serverNonce;
+    private volatile byte[] clientProof;
+    private volatile SessionCrypto crypto;
+    private volatile long stageSinceNanos;
+    private volatile long lastHandshakeAttemptNanos;
+    private volatile long lastKeepAliveNanos;
+    private volatile long lastServerPacketNanos;
+    private volatile long lastMicAttemptNanos;
+    private volatile boolean micFailureLogged;
+
+    public VoiceClient(UUID playerId, byte[] masterSecret, InetAddress serverHost, int serverPort) {
+        this(playerId, masterSecret, serverHost, serverPort, null);
+    }
+
+    public VoiceClient(UUID playerId, byte[] masterSecret, InetAddress serverHost, int serverPort, UUID sessionId) {
+        if (playerId == null || serverHost == null) throw new IllegalArgumentException("null voice client input");
+        if (masterSecret == null || masterSecret.length != SessionKeys.MASTER_SECRET_BYTES) {
+            throw new IllegalArgumentException("invalid master secret");
+        }
+        this.playerId = playerId;
+        this.sessionId = sessionId;
+        this.masterSecret = Arrays.copyOf(masterSecret, masterSecret.length);
+        this.serverHost = serverHost;
+        this.serverPort = serverPort;
+    }
+
+    public synchronized void start() throws IOException {
+        if (running || closed) return;
+        socket = new DatagramSocket();
+        serverAddress = new java.net.InetSocketAddress(serverHost, serverPort);
+        socket.connect(serverAddress);
+        outboundPacket.setSocketAddress(serverAddress);
+        clientNonce = newNonce();
+        handshakeStage = HandshakeStage.HELLO;
+        stageSinceNanos = System.nanoTime();
+        running = true;
+        playback = AudioPlayback.start();
+
+        receiveThread = new Thread(this::receiveLoop, "AkashicVoiceChat-Voice-Client-Recv");
+        receiveThread.setDaemon(true);
+        receiveThread.start();
+
+        maintenanceThread = new Thread(this::maintenanceLoop, "AkashicVoiceChat-Voice-Client-Maintenance");
+        maintenanceThread.setDaemon(true);
+        maintenanceThread.start();
+
+        sendHello();
+        AkashicVoiceChat.LOG.info("Voice client started, server={}:{}", serverHost.getHostAddress(), serverPort);
+    }
+
+    public synchronized void stop() {
+        if (closed) return;
+        closed = true;
+        if (running && authenticated) sendDisconnect();
+        running = false;
+        authenticated = false;
+        stopMicCapture();
+        if (socket != null) socket.close();
+        if (receiveThread != null) receiveThread.interrupt();
+        if (maintenanceThread != null) maintenanceThread.interrupt();
+        for (DecoderStream stream : decoderStreams.values()) {
+            try {
+                stream.close();
+            } catch (RuntimeException ignored) {
+                // best-effort shutdown
+            }
+        }
+        decoderStreams.clear();
+        SessionCrypto currentCrypto = crypto;
+        crypto = null;
+        if (currentCrypto != null) currentCrypto.close();
+        clearArray(clientNonce);
+        clearArray(serverNonce);
+        clearArray(clientProof);
+        clientNonce = null;
+        serverNonce = null;
+        clientProof = null;
+        Arrays.fill(masterSecret, (byte) 0);
+        AudioPlayback.stop();
+        playback = null;
+        AkashicVoiceChat.LOG.info("Voice client stopped");
+    }
+
+    public boolean isAuthenticated() {
+        return authenticated;
+    }
+
+    public boolean needsFreshBootstrap() {
+        return freshBootstrapRequired;
+    }
+
+    public synchronized void restartMicCapture() {
+        if (!running || !authenticated) return;
+        stopMicCapture();
+        lastMicAttemptNanos = 0L;
+        micFailureLogged = false;
+        startMicCapture();
+    }
+
+    public long receivedFrameCount() {
+        return receivedFrames.get();
+    }
+
+    public long decoderStreamCapacityDropCount() {
+        return decoderStreamCapacityDrops.get();
+    }
+
+    public VoiceClientStatusSnapshot statusSnapshot() {
+        return new VoiceClientStatusSnapshot(
+            true,
+            authenticated,
+            freshBootstrapRequired,
+            receivedFrames.get(),
+            decoderStreamCapacityDrops.get(),
+            decoderStreams.size(),
+            MAX_DECODER_STREAMS);
+    }
+
+    private void receiveLoop() {
+        byte[] buffer = new byte[MAX_DATAGRAM_BYTES];
+        DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
+        while (running) {
+            try {
+                socket.receive(packet);
+                handleDatagram(packet);
+            } catch (SocketException e) {
+                if (running) AkashicVoiceChat.LOG.warn("Voice client socket error", e);
+            } catch (Throwable t) {
+                if (running) AkashicVoiceChat.LOG.warn("Voice client packet handling failed", t);
+            }
+        }
+    }
+
+    private void maintenanceLoop() {
+        while (running) {
+            try {
+                Thread.sleep(MAINTENANCE_SLEEP_MILLIS);
+            } catch (InterruptedException e) {
+                return;
+            }
+            long now = System.nanoTime();
+            if (freshBootstrapRequired) continue;
+            HandshakeStage stage = handshakeStage;
+            if (stage == HandshakeStage.HELLO) {
+                long timeout = recoveryHandshake ? RECOVERY_HANDSHAKE_TIMEOUT_NANOS : HANDSHAKE_TIMEOUT_NANOS;
+                if (now - stageSinceNanos >= timeout) {
+                    if (recoveryHandshake) {
+                        requireFreshBootstrap();
+                        continue;
+                    }
+                    resetHandshake(now, false);
+                }
+                if (now - lastHandshakeAttemptNanos >= HANDSHAKE_RETRY_NANOS) sendHello();
+                continue;
+            }
+            if (stage == HandshakeStage.AUTH_RESPONSE) {
+                long timeout = recoveryHandshake ? RECOVERY_HANDSHAKE_TIMEOUT_NANOS : HANDSHAKE_TIMEOUT_NANOS;
+                if (now - stageSinceNanos >= timeout) {
+                    if (recoveryHandshake) {
+                        requireFreshBootstrap();
+                        continue;
+                    }
+                    resetHandshake(now, false);
+                    continue;
+                }
+                if (now - lastHandshakeAttemptNanos >= HANDSHAKE_RETRY_NANOS) sendAuthResponse();
+                continue;
+            }
+
+            sendCapabilities(now);
+            drainDecoderStreams(now);
+            reconcileMicCapture(now);
+            if (micCapture == null && now - lastMicAttemptNanos >= MIC_RETRY_NANOS) {
+                startMicCapture();
+            }
+            if (now - lastServerPacketNanos >= SERVER_TIMEOUT_NANOS) {
+                AkashicVoiceChat.LOG.warn("Voice server timed out; restarting secure handshake");
+                resetHandshake(now, true);
+                continue;
+            }
+            if (now - lastKeepAliveNanos >= KEEPALIVE_INTERVAL_NANOS) {
+                lastKeepAliveNanos = now;
+                sendKeepAlive();
+            }
+        }
+    }
+
+    private void handleDatagram(DatagramPacket packet) {
+        if (!serverAddress.equals(packet.getSocketAddress())) return;
+        if (!WireProtocol.isNormalDatagramLength(packet.getLength())) return;
+        ByteBuffer datagram = ByteBuffer.wrap(packet.getData(), packet.getOffset(), packet.getLength());
+        byte outerType = WireProtocol.peekHeader(datagram);
+        if (sessionId != null && outerType == WireProtocol.OUTER_SESSION_CHALLENGE) {
+            AkashicVoiceChatSessionHandshakePackets.Challenge challenge = AkashicVoiceChatSessionHandshakePackets
+                .readChallenge(datagram);
+            if (challenge != null) handleSessionChallenge(challenge);
+            return;
+        }
+        if (sessionId == null && outerType == WireProtocol.OUTER_CHALLENGE) {
+            AkashicVoiceChatHandshakePackets.Challenge challenge = AkashicVoiceChatHandshakePackets
+                .readChallenge(datagram);
+            if (challenge != null) handleChallenge(challenge);
+            return;
+        }
+        byte expectedEncrypted = sessionId != null ? WireProtocol.OUTER_SESSION_ENCRYPTED
+            : WireProtocol.OUTER_ENCRYPTED;
+        if (outerType != expectedEncrypted) return;
+
+        SessionCrypto currentCrypto = crypto;
+        if (currentCrypto == null) return;
+        boolean opened;
+        try {
+            opened = currentCrypto.open(datagram, decryptBuffer);
+        } catch (IllegalStateException ignored) {
+            return;
+        }
+        if (!opened || currentCrypto != crypto) return;
+        lastServerPacketNanos = System.nanoTime();
+        handleInner(decryptBuffer, currentCrypto);
+    }
+
+    private void handleInner(ByteBuffer buf, SessionCrypto expectedCrypto) {
+        if (!buf.hasRemaining()) return;
+        byte type = buf.get();
+        if (!authenticated && type != AkashicVoiceChatWirePacketType.AUTH_ACK) return;
+        if (type != AkashicVoiceChatWirePacketType.AUTH_ACK && !acceptStreamSession(expectedCrypto)) return;
+        switch (type) {
+            case AkashicVoiceChatWirePacketType.AUTH_ACK: {
+                AkashicVoiceChatAuthAckPacket ack = AkashicVoiceChatAuthAckPacket.read(buf);
+                if (ack != null) {
+                    handleAuthAck(ack);
+                    if (authenticated) sendCapabilities(System.nanoTime());
+                }
+                break;
+            }
+            case AkashicVoiceChatWirePacketType.CAPABILITIES_ACK: {
+                int features = VoiceCapabilities.read(buf);
+                if (features >= 0 && expectedCrypto == capabilityCrypto && expectedCrypto == crypto) {
+                    capabilitiesAcknowledged = true;
+                }
+                break;
+            }
+            case AkashicVoiceChatWirePacketType.SOUND_FRAME_V3: {
+                AkashicVoiceChatSoundFrameV3Packet sound = AkashicVoiceChatSoundFrameV3Packet.read(buf);
+                if (sound != null) handleEpochFrame(sound, expectedCrypto);
+                break;
+            }
+            case AkashicVoiceChatWirePacketType.SOUND_RESET_V3: {
+                AkashicVoiceChatSoundResetV3Packet reset = AkashicVoiceChatSoundResetV3Packet.read(buf);
+                if (reset != null) handleEpochReset(reset, expectedCrypto);
+                break;
+            }
+            case AkashicVoiceChatWirePacketType.KEEPALIVE:
+                AkashicVoiceChatKeepAlivePacket.read(buf);
+                break;
+            case AkashicVoiceChatWirePacketType.SOUND_FRAME: {
+                AkashicVoiceChatSoundFramePacket sound = AkashicVoiceChatSoundFramePacket.read(buf);
+                if (sound != null && !remoteEpochs.hasEpoch(sound.senderId)) handleSoundFrame(sound);
+                break;
+            }
+            case AkashicVoiceChatWirePacketType.SOUND_FRAME_V2: {
+                AkashicVoiceChatSoundFrameV2Packet sound = AkashicVoiceChatSoundFrameV2Packet.read(buf);
+                if (sound != null && !remoteEpochs.hasEpoch(sound.senderId)) handleSoundFrame(sound);
+                break;
+            }
+            case AkashicVoiceChatWirePacketType.SOUND_RESET: {
+                AkashicVoiceChatSoundResetPacket reset = AkashicVoiceChatSoundResetPacket.read(buf);
+                if (reset != null && !remoteEpochs.hasEpoch(reset.senderId)) handleSoundReset(reset.senderId);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    private boolean acceptStreamSession(SessionCrypto expected) {
+        synchronized (remoteEpochs) {
+            if (expected == null || expected != crypto || !authenticated) return false;
+            if (streamCrypto != expected) {
+                clearDecoderStreamsLocked();
+                remoteEpochs.clear();
+                streamCrypto = expected;
+            }
+            return true;
+        }
+    }
+
+    private void sendCapabilities(long now) {
+        synchronized (sendLock) {
+            SessionCrypto current = crypto;
+            if (!authenticated || current == null) return;
+            if (capabilityCrypto != current) {
+                capabilityCrypto = current;
+                capabilitiesAcknowledged = false;
+                capabilityOffers = 0;
+                lastCapabilityOffer = 0L;
+            }
+            if (capabilitiesAcknowledged || capabilityOffers >= 3) return;
+            if (capabilityOffers > 0 && now - lastCapabilityOffer < 1_000_000_000L) return;
+            innerSendBuffer.clear();
+            VoiceCapabilities.write(innerSendBuffer, false, VoiceCapabilities.SUPPORTED);
+            sealAndSendLocked(current);
+            capabilityOffers++;
+            lastCapabilityOffer = now;
+        }
+    }
+
+    private void handleEpochFrame(AkashicVoiceChatSoundFrameV3Packet packet, SessionCrypto expected) {
+        synchronized (remoteEpochs) {
+            if (!acceptStreamSession(expected) || capabilityCrypto != expected) return;
+            UUID sender = packet.frame.senderId;
+            StreamEpochTracker.Decision decision = remoteEpochs.frame(sender, packet.epoch);
+            if (decision == StreamEpochTracker.Decision.REJECT) return;
+            if (decision == StreamEpochTracker.Decision.NEW) {
+                DecoderStream old = decoderStreams.remove(sender);
+                if (old != null) {
+                    old.close();
+                    retirePlayback(sender, old);
+                }
+            }
+            DecoderStream stream = streamFor(sender);
+            if (stream == null) return;
+            stream.offer(packet.frame, System.nanoTime(), playback);
+            receivedFrames.incrementAndGet();
+            TalkCache.markSpeaking(sender);
+        }
+    }
+
+    private void handleEpochReset(AkashicVoiceChatSoundResetV3Packet packet, SessionCrypto expected) {
+        synchronized (remoteEpochs) {
+            if (!acceptStreamSession(expected) || capabilityCrypto != expected) return;
+            if (!remoteEpochs.reset(packet.senderId, packet.epoch)) return;
+            DecoderStream stream = decoderStreams.remove(packet.senderId);
+            if (stream != null) {
+                stream.close();
+                retirePlayback(packet.senderId, stream);
+            }
+        }
+    }
+
+    private void retirePlayback(UUID senderId, DecoderStream stream) {
+        AudioPlayback output = playback;
+        if (output == null) return;
+        if (stream.playbackEpoch() > 0) output.retireStream(senderId, stream.playbackEpoch());
+        else output.dropChannel(senderId);
+    }
+
+    private void handleChallenge(AkashicVoiceChatHandshakePackets.Challenge challenge) {
+        boolean sendResponse = false;
+        try {
+            synchronized (handshakeLock) {
+                if (handshakeStage == HandshakeStage.AUTHENTICATED) return;
+                if (handshakeStage == HandshakeStage.AUTH_RESPONSE) {
+                    sendResponse = serverNonce != null && Arrays.equals(serverNonce, challenge.serverNonce);
+                } else {
+                    byte[] nonceSnapshot = clientNonce;
+                    if (nonceSnapshot == null) return;
+                    SessionKeys keys = SessionKeys.derive(masterSecret, nonceSnapshot, challenge.serverNonce);
+                    try {
+                        if (!HandshakeProof.verifyServer(
+                            keys,
+                            playerId,
+                            nonceSnapshot,
+                            challenge.serverNonce,
+                            challenge.serverProof)) {
+                            return;
+                        }
+                        byte[] proof = HandshakeProof
+                            .computeClient(keys, playerId, nonceSnapshot, challenge.serverNonce);
+                        SessionCrypto nextCrypto = SessionCrypto.forClient(keys);
+                        SessionCrypto previousCrypto = crypto;
+                        MicGate.cancelTouchPtt();
+                        crypto = nextCrypto;
+                        if (previousCrypto != null) previousCrypto.close();
+                        clearArray(serverNonce);
+                        clearArray(clientProof);
+                        serverNonce = Arrays.copyOf(challenge.serverNonce, challenge.serverNonce.length);
+                        clientProof = proof;
+                        handshakeStage = HandshakeStage.AUTH_RESPONSE;
+                        stageSinceNanos = System.nanoTime();
+                        sendResponse = true;
+                    } finally {
+                        keys.close();
+                    }
+                }
+            }
+        } finally {
+            clearArray(challenge.serverNonce);
+            clearArray(challenge.serverProof);
+        }
+        if (sendResponse) sendAuthResponse();
+    }
+
+    private void handleSessionChallenge(AkashicVoiceChatSessionHandshakePackets.Challenge challenge) {
+        boolean sendResponse = false;
+        try {
+            if (!sessionId.equals(challenge.sessionId)) return;
+            synchronized (handshakeLock) {
+                if (handshakeStage == HandshakeStage.AUTHENTICATED) return;
+                if (handshakeStage == HandshakeStage.AUTH_RESPONSE) {
+                    sendResponse = serverNonce != null && Arrays.equals(serverNonce, challenge.serverNonce);
+                } else {
+                    byte[] nonceSnapshot = clientNonce;
+                    if (nonceSnapshot == null) return;
+                    SessionKeys keys = SessionKeys
+                        .derive(masterSecret, nonceSnapshot, challenge.serverNonce, sessionId);
+                    try {
+                        if (!HandshakeProof
+                            .verifyServer(keys, playerId, nonceSnapshot, challenge.serverNonce, challenge.serverProof))
+                            return;
+                        byte[] proof = HandshakeProof
+                            .computeClient(keys, playerId, nonceSnapshot, challenge.serverNonce);
+                        SessionCrypto nextCrypto = SessionCrypto.forClient(keys, sessionId);
+                        SessionCrypto previousCrypto = crypto;
+                        MicGate.cancelTouchPtt();
+                        crypto = nextCrypto;
+                        if (previousCrypto != null) previousCrypto.close();
+                        clearArray(serverNonce);
+                        clearArray(clientProof);
+                        serverNonce = Arrays.copyOf(challenge.serverNonce, challenge.serverNonce.length);
+                        clientProof = proof;
+                        handshakeStage = HandshakeStage.AUTH_RESPONSE;
+                        stageSinceNanos = System.nanoTime();
+                        sendResponse = true;
+                    } finally {
+                        keys.close();
+                    }
+                }
+            }
+        } finally {
+            clearArray(challenge.serverNonce);
+            clearArray(challenge.serverProof);
+        }
+        if (sendResponse) sendAuthResponse();
+    }
+
+    private void handleAuthAck(AkashicVoiceChatAuthAckPacket ack) {
+        if (ack.status != AkashicVoiceChatAuthAckPacket.STATUS_OK) {
+            AkashicVoiceChat.LOG.warn("Secure voice authentication rejected (status {})", ack.status);
+            resetHandshake(System.nanoTime(), false);
+            return;
+        }
+        boolean startMic = false;
+        synchronized (handshakeLock) {
+            if (handshakeStage != HandshakeStage.AUTH_RESPONSE) return;
+            authenticated = true;
+            freshBootstrapRequired = false;
+            recoveryHandshake = false;
+            handshakeStage = HandshakeStage.AUTHENTICATED;
+            stageSinceNanos = System.nanoTime();
+            lastKeepAliveNanos = stageSinceNanos;
+            lastServerPacketNanos = stageSinceNanos;
+            clearArray(serverNonce);
+            clearArray(clientProof);
+            serverNonce = null;
+            clientProof = null;
+            startMic = micCapture == null;
+        }
+        AkashicVoiceChat.LOG.info("Secure voice session authenticated");
+        if (startMic) startMicCapture();
+    }
+
+    private synchronized void reconcileMicCapture(long nowNanos) {
+        MicCapture current = micCapture;
+        if (current == null || current.isRunning()) return;
+        activeCaptureSink = null;
+        current.stop();
+        if (micCapture == current) micCapture = null;
+        lastMicAttemptNanos = nowNanos;
+    }
+
+    private synchronized void startMicCapture() {
+        if (!running || !authenticated || micCapture != null) return;
+        lastMicAttemptNanos = System.nanoTime();
+        try {
+            MicCapture created = new MicCapture(
+                createCaptureSink(crypto),
+                dev.akashic.voicechat.config.AkashicVoiceChatConfig.selectedMicDevice());
+            created.start();
+            micCapture = created;
+            micFailureLogged = false;
+        } catch (AudioCaptureException | RuntimeException e) {
+            activeCaptureSink = null;
+            micCapture = null;
+            if (!micFailureLogged) {
+                micFailureLogged = true;
+                AkashicVoiceChat.LOG.warn("Microphone unavailable: {}", e.getMessage());
+            } else {
+                AkashicVoiceChat.LOG.debug("Microphone still unavailable: {}", e.getMessage());
+            }
+        }
+    }
+
+    private synchronized void stopMicCapture() {
+        MicGate.cancelTouchPtt();
+        activeCaptureSink = null;
+        MicCapture capture = micCapture;
+        micCapture = null;
+        if (capture != null) capture.stop();
+    }
+
+    private MicCapture.FrameSink createCaptureSink(final SessionCrypto expectedCrypto) {
+        java.util.Objects.requireNonNull(expectedCrypto, "expectedCrypto");
+        MicCapture.FrameSink created = new MicCapture.FrameSink() {
+
+            @Override
+            public void onFrame(int sequence, byte[] payload, int length) {
+                sendAuthorizedFrame(sequence, payload, length, MicGate.transmissionState());
+            }
+
+            @Override
+            public boolean sendAuthorizedFrame(int sequence, byte[] payload, int length,
+                MicGate.TransmissionState authorization) {
+                return transmitMicFrame(this, expectedCrypto, authorization, payload, length);
+            }
+        };
+        activeCaptureSink = created;
+        return created;
+    }
+
+    private boolean transmitMicFrame(MicCapture.FrameSink origin, SessionCrypto expectedCrypto,
+        MicGate.TransmissionState authorization, byte[] payload, int length) {
+        if (!authenticated || origin != activeCaptureSink || !MicGate.permitsTransmission(authorization)) return false;
+        synchronized (sendLock) {
+            SessionCrypto currentCrypto = crypto;
+            if (currentCrypto == null || currentCrypto != expectedCrypto
+                || !authenticated
+                || origin != activeCaptureSink
+                || !MicGate.permitsTransmission(authorization)) return false;
+            // Final dispatch boundary. An already-dispatched datagram cannot be recalled.
+            innerSendBuffer.clear();
+            AkashicVoiceChatMicFramePacket.write(innerSendBuffer, nextMicSequence++, payload, length);
+            sealAndSendLocked(currentCrypto);
+            return true;
+        }
+    }
+
+    private void handleSoundReset(UUID senderId) {
+        DecoderStream stream = decoderStreams.remove(senderId);
+        if (stream != null) stream.close();
+        AudioPlayback currentPlayback = playback;
+        if (currentPlayback != null && stream != null) {
+            if (stream.playbackEpoch() > 0) currentPlayback.retireStream(senderId, stream.playbackEpoch());
+            else currentPlayback.dropChannel(senderId);
+        }
+    }
+
+    private void handleSoundFrame(AkashicVoiceChatSoundFramePacket pkt) {
+        long count = receivedFrames.incrementAndGet();
+        DecoderStream stream = streamFor(pkt.senderId);
+        if (stream == null) return;
+        stream.offer(pkt, System.nanoTime(), playback);
+        TalkCache.markSpeaking(pkt.senderId);
+        if (count == 1 || count % 250 == 0) {
+            AkashicVoiceChat.LOG.info("Received {} sound frames so far (last seq {})", count, pkt.sequence);
+        }
+    }
+
+    private void handleSoundFrame(AkashicVoiceChatSoundFrameV2Packet pkt) {
+        long count = receivedFrames.incrementAndGet();
+        DecoderStream stream = streamFor(pkt.senderId);
+        if (stream == null) return;
+        stream.offer(pkt, System.nanoTime(), playback);
+        TalkCache.markSpeaking(pkt.senderId);
+        if (count == 1 || count % 250 == 0) {
+            AkashicVoiceChat.LOG.info("Received {} sound frames so far (last seq {}, bridge-v2)", count, pkt.sequence);
+        }
+    }
+
+    private DecoderStream streamFor(UUID senderId) {
+        synchronized (remoteEpochs) {
+            DecoderStream existing = decoderStreams.get(senderId);
+            if (existing != null) return existing;
+            if (decoderStreams.size() >= MAX_DECODER_STREAMS) {
+                decoderStreamCapacityDrops.incrementAndGet();
+                return null;
+            }
+            DecoderStream created = new DecoderStream(senderId, nextPlaybackEpoch.incrementAndGet());
+            decoderStreams.put(senderId, created);
+            return created;
+        }
+    }
+
+    private void drainDecoderStreams(long nowNanos) {
+        for (Map.Entry<UUID, DecoderStream> entry : decoderStreams.entrySet()) {
+            UUID senderId = entry.getKey();
+            DecoderStream stream = entry.getValue();
+            stream.drain(nowNanos, playback);
+            if (!stream.isIdle(nowNanos, STREAM_IDLE_NANOS)) continue;
+            if (!decoderStreams.remove(senderId, stream)) continue;
+            try {
+                stream.close();
+            } catch (RuntimeException ignored) {
+                // best-effort cleanup
+            }
+            retirePlayback(senderId, stream);
+        }
+    }
+
+    private void sendHello() {
+        byte[] nonce = clientNonce;
+        if (nonce == null || handshakeStage != HandshakeStage.HELLO) return;
+        lastHandshakeAttemptNanos = System.nanoTime();
+        synchronized (sendLock) {
+            handshakeSendBuffer.clear();
+            if (sessionId != null)
+                AkashicVoiceChatSessionHandshakePackets.writeHello(handshakeSendBuffer, sessionId, playerId, nonce);
+            else AkashicVoiceChatHandshakePackets.writeHello(handshakeSendBuffer, playerId, nonce);
+            sendRawLocked(handshakeSendBuffer);
+        }
+    }
+
+    private void sendAuthResponse() {
+        byte[] proof = clientProof;
+        if (proof == null || handshakeStage != HandshakeStage.AUTH_RESPONSE) return;
+        lastHandshakeAttemptNanos = System.nanoTime();
+        synchronized (sendLock) {
+            handshakeSendBuffer.clear();
+            if (sessionId != null)
+                AkashicVoiceChatSessionHandshakePackets.writeAuthResponse(handshakeSendBuffer, sessionId, proof);
+            else AkashicVoiceChatHandshakePackets.writeAuthResponse(handshakeSendBuffer, proof);
+            sendRawLocked(handshakeSendBuffer);
+        }
+    }
+
+    private void sendKeepAlive() {
+        synchronized (sendLock) {
+            SessionCrypto currentCrypto = crypto;
+            if (currentCrypto == null || !authenticated) return;
+            innerSendBuffer.clear();
+            new AkashicVoiceChatKeepAlivePacket(System.currentTimeMillis()).write(innerSendBuffer);
+            sealAndSendLocked(currentCrypto);
+        }
+    }
+
+    private void sendDisconnect() {
+        synchronized (sendLock) {
+            SessionCrypto currentCrypto = crypto;
+            if (currentCrypto == null || !authenticated) return;
+            innerSendBuffer.clear();
+            innerSendBuffer.put(AkashicVoiceChatWirePacketType.DISCONNECT);
+            sealAndSendLocked(currentCrypto);
+        }
+    }
+
+    private void sealAndSendLocked(SessionCrypto currentCrypto) {
+        if (currentCrypto.seal(innerSendBuffer, encryptedSendBuffer)) {
+            sendRawLocked(encryptedSendBuffer);
+        }
+    }
+
+    private void sendRawLocked(ByteBuffer buf) {
+        DatagramSocket currentSocket = socket;
+        int length = buf.position();
+        if (currentSocket == null || currentSocket.isClosed() || !WireProtocol.isNormalDatagramLength(length)) return;
+        try {
+            outboundPacket.setData(buf.array(), 0, length);
+            currentSocket.send(outboundPacket);
+        } catch (IOException e) {
+            if (running) AkashicVoiceChat.LOG.debug("UDP send failed", e);
+        }
+    }
+
+    private void requireFreshBootstrap() {
+        boolean changed = false;
+        synchronized (handshakeLock) {
+            if (!freshBootstrapRequired) {
+                freshBootstrapRequired = true;
+                authenticated = false;
+                recoveryHandshake = false;
+                SessionCrypto previousCrypto = crypto;
+                crypto = null;
+                if (previousCrypto != null) previousCrypto.close();
+                clearArray(clientNonce);
+                clearArray(serverNonce);
+                clearArray(clientProof);
+                clientNonce = null;
+                serverNonce = null;
+                clientProof = null;
+                changed = true;
+            }
+        }
+        if (!changed) return;
+        stopMicCapture();
+        clearDecoderStreams();
+        AkashicVoiceChat.LOG.warn("Voice secure rehandshake failed; requesting a fresh bootstrap");
+    }
+
+    private void resetHandshake(long nowNanos, boolean recovery) {
+        synchronized (handshakeLock) {
+            authenticated = false;
+            freshBootstrapRequired = false;
+            recoveryHandshake = recovery;
+            handshakeStage = HandshakeStage.HELLO;
+            stageSinceNanos = nowNanos;
+            lastHandshakeAttemptNanos = 0L;
+            lastKeepAliveNanos = 0L;
+            lastServerPacketNanos = 0L;
+            lastMicAttemptNanos = 0L;
+            micFailureLogged = false;
+            SessionCrypto previousCrypto = crypto;
+            crypto = null;
+            if (previousCrypto != null) previousCrypto.close();
+            clearArray(clientNonce);
+            clearArray(serverNonce);
+            clearArray(clientProof);
+            clientNonce = newNonce();
+            serverNonce = null;
+            clientProof = null;
+        }
+        stopMicCapture();
+        clearDecoderStreams();
+        if (running) sendHello();
+    }
+
+    private void clearDecoderStreams() {
+        synchronized (remoteEpochs) {
+            clearDecoderStreamsLocked();
+        }
+    }
+
+    private void clearDecoderStreamsLocked() {
+        for (Map.Entry<UUID, DecoderStream> entry : decoderStreams.entrySet()) {
+            UUID senderId = entry.getKey();
+            DecoderStream stream = entry.getValue();
+            if (!decoderStreams.remove(senderId, stream)) continue;
+            try {
+                stream.close();
+            } catch (RuntimeException ignored) {
+                // best-effort cleanup
+            }
+            retirePlayback(senderId, stream);
+        }
+    }
+
+    private static byte[] newNonce() {
+        byte[] nonce = new byte[SessionKeys.HANDSHAKE_NONCE_BYTES];
+        RANDOM.nextBytes(nonce);
+        return nonce;
+    }
+
+    private static void clearArray(byte[] value) {
+        if (value != null) Arrays.fill(value, (byte) 0);
+    }
+}

@@ -2,7 +2,7 @@
 
 ## Reporting
 
-Akashic Voice is pre-release software run by Rede Akashic. Report vulnerabilities privately to the repository owner (GitHub: `Akashiic`) via a private security advisory on this repository. Do not open a public issue for anything that exposes a credential, a bypass of authentication/replay/rate limits, or a way to impersonate a player.
+AkashicVoiceChat is pre-release software run by Rede Akashic. Report vulnerabilities privately to the repository owner (GitHub: `Akashiic`) via a private security advisory on this repository. Do not open a public issue for anything that exposes a credential, a bypass of authentication/replay/rate limits, or a way to impersonate a player.
 
 ## What counts as a credential
 

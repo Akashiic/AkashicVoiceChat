@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.client;
+package dev.akashic.voicechat.client;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -9,22 +9,22 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.client.jitter.DecoderStream;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.client.jitter.DecoderStream;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 /** Bounded expensive decoder-state contract; opens no socket, Minecraft window or audio device. */
 public final class DecoderStreamCapacitySmoke {
     private DecoderStreamCapacitySmoke() {}
 
     public static void main(String[] args) throws Exception {
-        String backend = AkashicVoiceConfig.opusBackend();
-        AkashicVoiceConfig.setOpusBackend("java");
+        String backend = AkashicVoiceChatConfig.opusBackend();
+        AkashicVoiceChatConfig.setOpusBackend("java");
         try {
             boundedAndRecoverable();
             concurrentCreationNeverExceedsCap();
         } finally {
-            AkashicVoiceConfig.setOpusBackend(backend);
+            AkashicVoiceChatConfig.setOpusBackend(backend);
         }
         System.out.println("DECODER_STREAM_CAPACITY_OK cap=" + VoiceClient.MAX_DECODER_STREAMS);
     }
@@ -93,7 +93,7 @@ public final class DecoderStreamCapacitySmoke {
                     } catch (Throwable error) {
                         failure.compareAndSet(null, error);
                     }
-                }, "AkashicVoice-QA-DecoderCap-" + threadIndex);
+                }, "AkashicVoiceChat-QA-DecoderCap-" + threadIndex);
                 thread.setDaemon(true);
                 threads.add(thread);
                 thread.start();

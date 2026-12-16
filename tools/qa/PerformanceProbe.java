@@ -1,11 +1,11 @@
 import java.lang.management.ManagementFactory;
 import java.nio.ByteBuffer;
 
-import dev.akashic.voice.voice.common.codec.AudioFormatSpec;
-import dev.akashic.voice.voice.common.codec.ConcentusOpusDecoder;
-import dev.akashic.voice.voice.common.codec.ConcentusOpusEncoder;
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.codec.AudioFormatSpec;
+import dev.akashic.voicechat.common.codec.ConcentusOpusDecoder;
+import dev.akashic.voicechat.common.codec.ConcentusOpusEncoder;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 public final class PerformanceProbe {
     private static final int OPUS_WARMUP = 500;

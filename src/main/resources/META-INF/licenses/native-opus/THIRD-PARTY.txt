@@ -1,4 +1,4 @@
-Akashic Voice - Native Opus third-party inventory
+AkashicVoiceChat - Native Opus third-party inventory
 
 Bundled upstream artifact: com.plasmoverse:opus-jni-rust:1.0.4
 Official release SHA-256: e4d67fb9aa3158ed5bd17536b78cea20f85862144e7c1cdb1d6f5972cf031c30

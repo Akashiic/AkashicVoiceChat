@@ -1,111 +1,87 @@
-# Akashic Voice
+<div align="center">
 
-High-quality spatial voice chat for **Minecraft 1.7.10 (Forge)**, engineered for legacy clients without forcing a legacy server stack. Derived from the MIT-licensed [ProxyChat](https://github.com/Tony20494/ProxyChat) and re-architected for the Rede Akashic / *The End of The Forbidden* environment.
+# AkashicVoiceChat
 
-> **Status (2026-10-04): release candidate RC7, not a stable release.** All automated gates pass; five live-acceptance gates and several field-observed defects remain open. See [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md).
->
-> Resumo em português: [`docs/PT-BR_RESUMO.md`](docs/PT-BR_RESUMO.md).
+**Voz por proximidade, grupos e áudio espacial para Minecraft 1.7.10**
 
-## At a glance
+Forge 10.13.4.1614 · Java 8 · Opus 48 kHz · Rede Akashic
 
-| Item | Value |
-|---|---|
-| Client contract | Minecraft 1.7.10, Forge 10.13.4.1614, Java 8 bytecode (class major 52), LWJGL2-compatible OpenAL |
-| Server contract | Forge/Crucible direct mode (Java 8–21), or Velocity 4.0.0 Gateway (Java 25) + Paper 1.21.1 / Simple Voice Chat bridge (Java 21) |
-| Codec / transport | Opus 48 kHz mono 20 ms frames, 48 kbit/s default; native libopus preferred, Concentus fallback; UDP 24454; HKDF-SHA-256 + AES-128-GCM |
-| Version label in use | `0.1.0-alpha.5-akashic-voice.11+022dc1f922-dirty` (**ambiguous**, see [provenance](docs/VERSIONING_AND_PROVENANCE.md)) |
-| Installed JAR identity | RC7 Forge JAR, SHA-256 `c0f9d86cb331598c2e0e7c9d7ebf6091fffee18bc94bbdaf6bbf9cbe6d2eb081` |
-| Planning progress | 99 % core stable-v1 scope (RC5, 98–99.5 %); 97 % expanded premium scope (RC7, 95–98.5 %). Judgment estimates, not measurements |
-| Release / tags | No stable release, no production deployment approved |
+[Primeiros passos](#primeiros-passos) · [Migração](docs/MIGRATION.md) · [Compilação](#compilação) · [Documentação](#documentação)
 
-## Documentation map
+<img src="docs/design/jade-06.png" alt="Conceito do menu Jade com grupo à esquerda, controles de voz por jogador à direita e ações rápidas abaixo" width="880">
 
-Read in this order when taking over the project:
+*Jade 06 · Conceito visual aprovado para o menu de voz*
 
-1. [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md) — single source of truth for what exists, what is proven, what is open.
-2. [`docs/HANDOFF.md`](docs/HANDOFF.md) — rules, environment, next actions, how not to break evidence.
-3. [`docs/VERSIONING_AND_PROVENANCE.md`](docs/VERSIONING_AND_PROVENANCE.md) — which build is which; hash table RC1–RC7.
-4. [`docs/HOMOLOGATION.md`](docs/HOMOLOGATION.md) — acceptance protocol and gate status.
-5. [`docs/FIELD_EVIDENCE_2026-10.md`](docs/FIELD_EVIDENCE_2026-10.md) — what 154 real client logs show.
-6. [`docs/HISTORY.md`](docs/HISTORY.md) and [`CHANGELOG.md`](CHANGELOG.md) — chronology from ProxyChat to RC7.
-7. [`docs/ISSUES_REGISTER.md`](docs/ISSUES_REGISTER.md) — tracked issues (mirrors GitHub Issues).
-8. [`docs/BUILD_AND_QA.md`](docs/BUILD_AND_QA.md) — building, JDK matrix, QA runners.
-9. [`docs/RELATED_PROJECTS.md`](docs/RELATED_PROJECTS.md) — sibling projects found on the engineering workstation.
-10. Engineering contracts: [`ARCHITECTURE`](docs/ARCHITECTURE.md), [`AUDIT`](docs/AUDIT.md), [`ROADMAP_STATUS_20260917`](docs/ROADMAP_STATUS_20260917.md), [`CONTINUITY`](docs/CONTINUITY.md), [`PERFORMANCE`](docs/PERFORMANCE.md), [`ADDON_API`](docs/ADDON_API.md), [`RADIO`](docs/RADIO.md), [`platform/README`](platform/README.md).
-11. Evidence archive: [`docs/evidence/INDEX.md`](docs/evidence/INDEX.md) (handoffs CLIENT06–CLIENT63, JSON receipts, RC manifests; production host/port redacted).
+</div>
 
-## Repository layout
+> [!IMPORTANT]
+> **Já usa uma versão anterior?** O identificador do mod, o canal Forge e a autenticação mudaram. Faça backup e siga o [guia de migração](docs/MIGRATION.md) antes de abrir um mundo existente. Atualize clientes, servidores e integrações na mesma janela de manutenção.
 
-```text
-src/                      Forge 1.7.10 mod (client + Forge/Crucible server), Java 8 source
-shared/client-protocol/   Java 8 wire/crypto source shared by the mod and the platform
-platform/
-  addon-api/              Public addon API v1 (no raw audio, no per-frame callbacks)
-  bridge-core/            Minecraft-independent bridge/session/group models
-  agent-protocol/         Authenticated Paper-agent <-> Gateway protocol (separate key domain)
-  svc-paper/              Paper 1.21.1 adapter built only against the public SVC API 2.6.20
-  gateway-velocity/       Velocity 4.0.0 Gateway: UDP session authority, routes, groups, radio, moderation
-tools/qa/                 Java 8 smokes, JAR inspection, finite QA runners
-docs/                     Engineering documentation, evidence archive, homologation templates
+## Primeiros passos
+
+Para jogar em um servidor Forge ou Crucible em modo direto, use o mesmo JAR do AkashicVoiceChat no cliente e no servidor.
+
+1. Coloque o JAR do mod na pasta `mods/` de cada instalação. Inicie o servidor e o cliente.
+2. Libere a porta **24454/UDP** no servidor ou confira a porta definida em `config/akashicvoicechat.cfg`.
+3. Entre no mundo, pressione **O** e confira o estado da conexão no canto superior direito. Em **Configurações**, selecione o microfone e a saída de áudio.
+4. Segure **V** para falar com alguém próximo. Solte para encerrar a transmissão no modo padrão.
+
+| Atalho padrão | Ação |
+| :---: | --- |
+| <kbd>O</kbd> | Abrir o menu Jade |
+| <kbd>V</kbd> | Segurar para falar |
+| <kbd>N</kbd> | Ativar ou desativar o microfone |
+
+### Ajuste a conversa no Jade
+
+- **Vozes individuais** mostra até três jogadores. Abra **Todos** para pesquisar por nome ou UUID, silenciar uma pessoa ou restaurar o volume dela. Esses ajustes valem para a sessão atual.
+- **Grupo** permite criar um grupo e convidar jogadores. **Qualidade** reúne os perfis de áudio e o filtro passa-altas.
+- **Configurações → Tema dos ícones** alterna entre [Brisa](docs/design/brisa.svg), o padrão com contornos, e [Gelo](docs/design/gelo.svg), com símbolos sólidos. A escolha fica salva no cliente e também se aplica ao HUD.
+- **Falar por toque** oferece um botão para manter pressionado. A validação em dispositivos móveis continua pendente.
+
+O mundo permanece visível atrás do menu. Em contextos OpenGL 3.0 compatíveis, o desfoque entra em 180 ms. Em telas pequenas, procure **Ajustes** para abrir as configurações.
+
+> [!NOTE]
+> Esta revisão está em testes. Em grupos grandes, alguns nomes podem ficar sob os botões. Clique diretamente no nome ao convidar e confira a seleção em **Todos** antes de ajustar uma voz. A [homologação em jogo](docs/HOMOLOGATION.md) ainda está pendente.
+
+## Para servidores
+
+| Componente | Ambiente | Função |
+| --- | --- | --- |
+| Mod Forge | Minecraft 1.7.10 · Java 8 no cliente | Voz local e servidor direto, com Java 21 como alvo no Crucible |
+| Gateway | Velocity 4.0.0 · Java 25 | Sessões UDP, grupos entre servidores, rádio e moderação |
+| Bridge | Paper 1.21.1 · Java 21 | Integração bidirecional com a API pública do Simple Voice Chat |
+
+Para redes com proxy, consulte o [guia da plataforma](platform/README.md). O cliente legado mantém as dependências modernas em módulos separados.
+
+O áudio usa Opus mono a 48 kHz, quadros de 20 ms e taxa padrão de 48 kbit/s. No modo `auto`, o cliente prioriza libopus nativo e usa Concentus como alternativa. A sessão UDP usa AES-128-GCM. Em servidores offline, a confiança na identidade ainda depende do login do Minecraft. Mantenha os segredos de sessão e as chaves dos agentes fora dos logs. Consulte a [política de segurança](SECURITY.md).
+
+## Compilação
+
+Use o Gradle Wrapper na raiz do repositório com JDK 21. O mod Forge gera bytecode Java 8. Confira os JDKs adicionais e os testes em [Build e QA](docs/BUILD_AND_QA.md).
+
+```bash
+# Mod Forge em build/libs/
+./gradlew clean build
+
+# Gateway, bridge e API de addons
+./gradlew -p platform --console=plain build
 ```
 
-Git history: 20 upstream ProxyChat commits (2026-05-08/09) → 16 Akashic Voice commits (2026-09-11/12) → one snapshot of the uncommitted active tree → RC7 source import → documentation.
+Para instalar o mod, escolha o JAR de distribuição em `build/libs/`. Os arquivos com sufixos `-dev`, `-dev-preshadow` e `-sources` são destinados ao desenvolvimento.
 
-## Runtime contract
+## Documentação
 
-| Component | Contract |
-|---|---|
-| Minecraft | 1.7.10 |
-| Forge | 10.13.4.1614 |
-| Client JVM | Java 8+; produced classes are major version 52 |
-| Crucible/server JVM | Java 8+; Java 21 is the supported Rede Akashic target |
-| Paper/SVC bridge JVM | Java 21 |
-| Velocity Gateway JVM | Java 25 for Velocity 4.0.0 |
-| Client graphics/audio API | LWJGL2-compatible OpenAL playback; JavaSound / OpenAL Capture input |
-| Codec | Opus 48 kHz mono, 48 kbit/s default; native libopus preferred in `auto`, Concentus fallback |
-| Default voice transport | UDP 24454 |
-| UniMixins / GTNHLib | not required |
-| lwjgl3ify | optional environment compatibility, not a dependency |
-| Angelica / Hodgepodge / ArchaicFix / CoreTweaks | compatible targets, not dependencies |
+| Objetivo | Referências |
+| --- | --- |
+| Acompanhar o projeto | [Estado atual](docs/PROJECT_STATE.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) |
+| Desenvolver integrações | [Arquitetura](docs/ARCHITECTURE.md) · [API de addons](docs/ADDON_API.md) · [Rádio](docs/RADIO.md) |
+| Investigar problemas | [Auditoria](docs/AUDIT.md) · [Desempenho](docs/PERFORMANCE.md) · [Problemas conhecidos](docs/ISSUES_REGISTER.md) |
+| Verificar versões | [Histórico](docs/HISTORY.md) · [Proveniência dos JARs](docs/VERSIONING_AND_PROVENANCE.md) · [Evidências](docs/evidence/INDEX.md) |
+| Retomar o desenvolvimento | [Handoff](docs/HANDOFF.md) · [Continuidade](docs/CONTINUITY.md) · [Guia em português](docs/PT-BR_RESUMO.md) |
 
-The same legacy mod JAR is intended for client and Forge/Crucible server installation. Cross-version routing is isolated under `platform/` so modern dependencies never contaminate the Java 8 client classpath.
+## Créditos e licença
 
-Codec backend semantics: `auto` tries bundled native libopus and falls back to Concentus; `native` requires native libopus and fails explicitly; `java` forces Concentus. The bundled native artifact targets desktop Windows/Linux/macOS, not Android.
+Projeto de [Akashiic](https://github.com/Akashiic) para a Rede Akashic, derivado do [ProxyChat](https://github.com/Tony20494/ProxyChat) de Julius Meinking. O aviso original está preservado na [licença MIT](LICENSE).
 
-## Feature summary (RC7)
-
-Implemented in code and covered by automated gates (live acceptance still open where noted in the project state):
-
-- Secure voice: authenticated UDP handshake, session-bound AES-GCM, replay window, rate limits, server-authoritative identity and position, explicit session UUIDs, UDP datagrams ≤ 1200 bytes.
-- Client audio: per-speaker decoder state, adaptive jitter buffers with Opus PLC, pooled playback, speaker panel (search, per-speaker volume/mute), quality presets with live bitrate, touch/hold-to-talk, per-source voice gain.
-- Premium (RC6/RC7): OpenAL EFX environmental acoustics (OUTDOOR/ROOM/CAVE/UNDERWATER), talking nametag suffix, raw PTT path, OpenAL output hot-plug recovery.
-- Server side: Velocity Gateway with backend-bound bootstrap, Paper/SVC bidirectional bridge (raw Opus fast path, distance/whisper metadata), legacy Forge/Crucible Agent mode (fail-closed), federated groups, cross-server radio, persistent moderation, public Addon API v1.
-
-Not claimed: in-band Opus FEC, AGC/limiter, Android-native capture, real-device mobile support, production readiness.
-
-## Security notes
-
-Session secrets and agent PSKs are credentials. They must never appear in logs, documentation, checkpoints or test reports. `/avdebug` and `/avgateway status` expose aggregate counters only. See [`SECURITY.md`](SECURITY.md).
-
-Offline-mode remains a weaker identity root: Akashic Voice secures the UDP session it bootstraps but cannot make an unauthenticated Minecraft login intrinsically trustworthy.
-
-## Building
-
-Build tooling uses JDK 21; the produced mod targets Java 8 bytecode. Details, the JDK matrix and QA runners are in [`docs/BUILD_AND_QA.md`](docs/BUILD_AND_QA.md).
-
-```text
-./gradlew clean build                       # Forge mod -> build/libs/
-./gradlew -p platform --console=plain build # Gateway, Paper bridge, addon API (root wrapper, Gradle 9.3.1)
-```
-
-The bundled native Opus dependency is checksum-pinned: `verifyNativeOpusBundle` validates SHA-256 `e4d67fb9aa3158ed5bd17536b78cea20f85862144e7c1cdb1d6f5972cf031c30` before `shadowJar` may package it.
-
-> The commands above are documented from the project's build files and QA receipts. They were **not** re-executed when this repository was assembled; see the verification note in `docs/BUILD_AND_QA.md`.
-
-## Credits and license
-
-Akashic Voice is derived from **ProxyChat** by Julius Meinking (MIT). The original license notice is preserved in `LICENSE`. Upstream history (2026-05-08/09, releases 0.1.0–0.3.1) is preserved in this repository's git history.
-
-The bundled Concentus implementation is distributed under its upstream BSD-style license (`META-INF/licenses/Concentus-LICENSE.txt` in the built JAR). The optional desktop backend bundles `com.plasmoverse:opus-jni-rust:1.0.4` (MIT) and its native libopus chain; notices and checksum/provenance records are under `META-INF/licenses/native-opus/`.
-
-Simple Voice Chat is used only as an interoperability/behavioral reference where permitted. Akashic Voice must not copy ARR Simple Voice Chat source code.
+O JAR inclui a licença BSD do Concentus e os avisos de `com.plasmoverse:opus-jni-rust:1.0.4` e libopus em `META-INF/licenses/`. A integração com Simple Voice Chat usa sua API pública.

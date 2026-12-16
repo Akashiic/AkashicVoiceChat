@@ -1,7 +1,7 @@
-package dev.akashic.voice.voice.client.playback;
+package dev.akashic.voicechat.client.playback;
 
 import java.util.*;
-import dev.akashic.voice.client.gui.SpeakerPanelModel;
+import dev.akashic.voicechat.client.gui.SpeakerPanelModel;
 
 /** Real panel model and real per-speaker controls; no Minecraft or audio hardware is started. */
 public final class SpeakerPanelSmoke {

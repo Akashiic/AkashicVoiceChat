@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.server;
+package dev.akashic.voicechat.server;
 
 import java.lang.reflect.Field;
 import java.util.Arrays;

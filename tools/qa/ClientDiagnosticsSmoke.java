@@ -1,11 +1,11 @@
-package dev.akashic.voice.voice.client;
+package dev.akashic.voicechat.client;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.util.UUID;
 
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 /** Aggregate diagnostics contract; opens no socket, GUI, microphone or audio device. */
 public final class ClientDiagnosticsSmoke {
