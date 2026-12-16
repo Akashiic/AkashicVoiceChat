@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.server;
+package dev.akashic.voicechat.server;
 
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
@@ -6,12 +6,12 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.UUID;
 
-import dev.akashic.voice.voice.common.AuthAckPacket;
-import dev.akashic.voice.voice.common.MicFramePacket;
-import dev.akashic.voice.voice.common.WirePacketType;
-import dev.akashic.voice.voice.common.crypto.HandshakeProof;
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.AkashicVoiceChatAuthAckPacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
+import dev.akashic.voicechat.common.crypto.HandshakeProof;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 public final class SecureHandshakeFlowSmoke {
     private static void require(boolean value, String message) {
@@ -51,24 +51,24 @@ public final class SecureHandshakeFlowSmoke {
         ByteBuffer wire = ByteBuffer.allocate(1500);
         ByteBuffer opened = ByteBuffer.allocate(1500);
 
-        new AuthAckPacket(AuthAckPacket.STATUS_OK).write(plain);
+        new AkashicVoiceChatAuthAckPacket(AkashicVoiceChatAuthAckPacket.STATUS_OK).write(plain);
         require(serverCrypto.seal(plain, wire), "server auth ACK seal failed");
         byte[] ackWire = Arrays.copyOf(wire.array(), wire.position());
         require(clientCrypto.open(ByteBuffer.wrap(ackWire), opened), "client failed to open auth ACK");
-        require(opened.get() == WirePacketType.AUTH_ACK, "wrong inner auth type");
-        AuthAckPacket ack = AuthAckPacket.read(opened);
-        require(ack != null && ack.status == AuthAckPacket.STATUS_OK, "bad auth ACK");
+        require(opened.get() == AkashicVoiceChatWirePacketType.AUTH_ACK, "wrong inner auth type");
+        AkashicVoiceChatAuthAckPacket ack = AkashicVoiceChatAuthAckPacket.read(opened);
+        require(ack != null && ack.status == AkashicVoiceChatAuthAckPacket.STATUS_OK, "bad auth ACK");
 
         byte[] opus = new byte[] {10, 20, 30, 40};
         plain.clear();
         wire.clear();
         opened.clear();
-        MicFramePacket.write(plain, 77, opus, opus.length);
+        AkashicVoiceChatMicFramePacket.write(plain, 77, opus, opus.length);
         require(clientCrypto.seal(plain, wire), "client mic seal failed");
         byte[] micWire = Arrays.copyOf(wire.array(), wire.position());
         require(serverCrypto.open(ByteBuffer.wrap(micWire), opened), "server failed to open mic frame");
-        require(opened.get() == WirePacketType.MIC_FRAME, "wrong inner mic type");
-        MicFramePacket mic = MicFramePacket.read(opened);
+        require(opened.get() == AkashicVoiceChatWirePacketType.MIC_FRAME, "wrong inner mic type");
+        AkashicVoiceChatMicFramePacket mic = AkashicVoiceChatMicFramePacket.read(opened);
         require(mic != null && mic.sequence == 77 && mic.opusLength == opus.length, "bad mic payload");
         require(!serverCrypto.open(ByteBuffer.wrap(micWire), ByteBuffer.allocate(1500)), "mic replay accepted");
 

@@ -1,4 +1,4 @@
-# Akashic Voice - engineering entry point
+# AkashicVoiceChat - engineering entry point
 
 Scope: this repository only. Do not modify Immersive Petroleum or other projects.
 Read README.md, docs/AUDIT.md, docs/ROADMAP.md and docs/CONTINUITY.md before work.

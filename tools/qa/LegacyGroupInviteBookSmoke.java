@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.server.groups;
+package dev.akashic.voicechat.server.groups;
 
 import java.util.Random;
 import java.util.UUID;

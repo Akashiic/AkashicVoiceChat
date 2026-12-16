@@ -1,4 +1,4 @@
-# Akashic Voice — Architecture Contract
+# AkashicVoiceChat — Architecture Contract
 
 Status: design baseline for the 1.7.10 client/server and future cross-version gateway.
 
@@ -70,7 +70,7 @@ The packet header is authenticated as AAD. Nonces must be unique for each key an
 is part of the protocol specification and cannot be ad-hoc random-per-frame state.
 
 Offline-mode note: when Minecraft login/control traffic itself is not authenticated/encrypted, the bootstrap
-channel cannot by itself prove server identity against an active MITM. Akashic Voice must not claim otherwise.
+channel cannot by itself prove server identity against an active MITM. AkashicVoiceChat must not claim otherwise.
 A future pinned server public-key/TOFU layer may strengthen this without requiring online-mode.
 
 ## Compatibility policy

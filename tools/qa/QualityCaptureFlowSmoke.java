@@ -1,25 +1,25 @@
-package dev.akashic.voice.voice.client;
+package dev.akashic.voicechat.client;
 
 import java.lang.reflect.*;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.client.MicSequenceRecoverySmoke.Fixture;
-import dev.akashic.voice.voice.client.audio.capture.*;
-import dev.akashic.voice.voice.common.MicFramePacket;
-import dev.akashic.voice.voice.common.codec.*;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.client.MicSequenceRecoverySmoke.Fixture;
+import dev.akashic.voicechat.client.audio.capture.*;
+import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
+import dev.akashic.voicechat.common.codec.*;
 
 /** Production capture loop, factory, live controls and encrypted UDP; only the microphone is fake. */
 public final class QualityCaptureFlowSmoke {
     static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
     public static void main(String[] args)throws Exception {
-        int before=AkashicVoiceConfig.opusBitrate();String backend=AkashicVoiceConfig.opusBackend();
+        int before=AkashicVoiceChatConfig.opusBitrate();String backend=AkashicVoiceChatConfig.opusBackend();
         try { run("native");run("java"); }
-        finally {AkashicVoiceConfig.setOpusBitrate(before);AkashicVoiceConfig.setOpusBackend(backend);}
+        finally {AkashicVoiceChatConfig.setOpusBitrate(before);AkashicVoiceChatConfig.setOpusBackend(backend);}
         System.out.println("QUALITY_CAPTURE_FLOW_OK scenarios=2 frames=16");
     }
     static void run(String backend)throws Exception {
-        AkashicVoiceConfig.setOpusBackend(backend);AkashicVoiceConfig.setOpusBitrate(48000);
+        AkashicVoiceChatConfig.setOpusBackend(backend);AkashicVoiceChatConfig.setOpusBitrate(48000);
         OpusCodecFactory.resetBackendProbeForTests();
         int[] rates={48000,24000,32000,64000,44123,6000,128000,48000};
         AtomicInteger transmitted=new AtomicInteger();Device device=new Device(rates);
@@ -37,7 +37,7 @@ public final class QualityCaptureFlowSmoke {
                         check(encoder.appliedBitrate()==rates[index],"frame used wrong target rate");
                         boolean sent=network.sink.sendAuthorizedFrame(sequence,payload,length,auth);
                         check(sent,"authorized capture frame not accepted");
-                        MicFramePacket packet=receive(network);
+                        AkashicVoiceChatMicFramePacket packet=receive(network);
                         check(packet.sequence==index,"wire sequence discontinuity");
                         check(Arrays.equals(Arrays.copyOf(payload,length),Arrays.copyOfRange(packet.opusData,
                             packet.opusOffset,packet.opusOffset+packet.opusLength)),"UDP changed Opus bytes");
@@ -55,14 +55,14 @@ public final class QualityCaptureFlowSmoke {
             System.out.println("PASS actual_capture_live_rates backend="+backend+" frames="+transmitted.get());
         }
     }
-    static MicFramePacket receive(Fixture network)throws Exception {
+    static AkashicVoiceChatMicFramePacket receive(Fixture network)throws Exception {
         java.net.DatagramPacket wire=new java.net.DatagramPacket(new byte[1500],1500);
         network.receiver.receive(wire);
         java.nio.ByteBuffer plain=java.nio.ByteBuffer.allocate(1500);
         check(network.serverCrypto.open(java.nio.ByteBuffer.wrap(wire.getData(),0,wire.getLength()),plain),
             "encrypted real-codec packet rejected");
-        check(plain.get()==dev.akashic.voice.voice.common.WirePacketType.MIC_FRAME,"wrong packet type");
-        MicFramePacket packet=MicFramePacket.read(plain);
+        check(plain.get()==dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType.MIC_FRAME,"wrong packet type");
+        AkashicVoiceChatMicFramePacket packet=AkashicVoiceChatMicFramePacket.read(plain);
         check(packet!=null && packet.opusLength>0 && packet.opusLength<=1275,"invalid real Opus payload");
         return packet;
     }
@@ -71,7 +71,7 @@ public final class QualityCaptureFlowSmoke {
         Device(int[] rates){this.rates=rates;}
         public int read(byte[] bytes,int offset,int length) {
             if(index==rates.length)return -1;
-            AkashicVoiceConfig.setOpusBitrate(rates[index++]);
+            AkashicVoiceChatConfig.setOpusBitrate(rates[index++]);
             for(int i=0;i<length/2;i++) {
                 short sample=(short)(8000*Math.sin(2*Math.PI*330*i/48000.0));
                 bytes[offset+i*2]=(byte)sample;bytes[offset+i*2+1]=(byte)(sample>>8);

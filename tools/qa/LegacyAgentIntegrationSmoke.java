@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.server.agent;
+package dev.akashic.voicechat.server.agent;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -11,11 +11,11 @@ import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.common.crypto.HandshakeProof;
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
-import dev.akashic.voice.voice.server.PlayerStateRegistry;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.common.crypto.HandshakeProof;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
+import dev.akashic.voicechat.server.PlayerStateRegistry;
 
 /** Real TCP/HKDF/AES-GCM Agent flow. No Minecraft process or physical audio device is opened. */
 public final class LegacyAgentIntegrationSmoke {
@@ -35,7 +35,7 @@ public final class LegacyAgentIntegrationSmoke {
                 try { runGateway(listener, psk); }
                 catch (Throwable error) { failure.set(error); }
             }
-        }, "AkashicVoice-QA-FakeGateway");
+        }, "AkashicVoiceChat-QA-FakeGateway");
         gateway.setDaemon(true);
         gateway.start();
 
@@ -167,7 +167,7 @@ public final class LegacyAgentIntegrationSmoke {
         check(in.getLong() == expectedSequence, "sequence mismatch");
         check((in.get() & 0xff) == 1, "expected LOCATION spatial kind");
         check(in.get() == 0, "unexpected whisper flag");
-        check(Math.abs(in.getFloat() - AkashicVoiceConfig.voiceRadius()) < 0.001F, "radius mismatch");
+        check(Math.abs(in.getFloat() - AkashicVoiceChatConfig.voiceRadius()) < 0.001F, "radius mismatch");
         check((in.getShort() & 0xffff) == 0xffff, "category should be null");
         check(in.get() == 1, "position missing");
         check("legacy-dim:0".equals(readString(in)), "world key mismatch");

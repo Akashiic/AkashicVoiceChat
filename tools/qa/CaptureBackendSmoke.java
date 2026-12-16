@@ -1,13 +1,13 @@
 import java.util.Collections;
 import java.util.List;
 
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.client.audio.capture.AudioCaptureBackend;
-import dev.akashic.voice.voice.client.audio.capture.AudioCaptureBackends;
-import dev.akashic.voice.voice.client.audio.capture.AudioCaptureDevice;
-import dev.akashic.voice.voice.client.audio.capture.AudioCaptureDeviceInfo;
-import dev.akashic.voice.voice.client.audio.capture.AudioCaptureException;
-import dev.akashic.voice.voice.client.audio.capture.OpenALCaptureBackend;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.client.audio.capture.AudioCaptureBackend;
+import dev.akashic.voicechat.client.audio.capture.AudioCaptureBackends;
+import dev.akashic.voicechat.client.audio.capture.AudioCaptureDevice;
+import dev.akashic.voicechat.client.audio.capture.AudioCaptureDeviceInfo;
+import dev.akashic.voicechat.client.audio.capture.AudioCaptureException;
+import dev.akashic.voicechat.client.audio.capture.OpenALCaptureBackend;
 
 public final class CaptureBackendSmoke {
     private static void require(boolean value, String message) {
@@ -15,16 +15,16 @@ public final class CaptureBackendSmoke {
     }
 
     public static void main(String[] args) {
-        AkashicVoiceConfig.setCaptureBackend("auto");
+        AkashicVoiceChatConfig.setCaptureBackend("auto");
         require("Auto".equals(AudioCaptureBackends.get().name()), "auto selection");
 
         List<AudioCaptureDeviceInfo> devices = AudioCaptureBackends.listDevices();
         require(!devices.isEmpty(), "capture list empty");
         require("".equals(devices.get(0).id()), "system default must be first");
         require(devices.get(0).displayName().contains("default"), "system default label");
-        AkashicVoiceConfig.setCaptureBackend("javasound");
+        AkashicVoiceChatConfig.setCaptureBackend("javasound");
         require("JavaSound".equals(AudioCaptureBackends.get().name()), "javasound selection");
-        AkashicVoiceConfig.setCaptureBackend("openal");
+        AkashicVoiceChatConfig.setCaptureBackend("openal");
         require("OpenAL Capture".equals(AudioCaptureBackends.get().name()), "openal selection");
 
         List<AudioCaptureDeviceInfo> openAl = OpenALCaptureBackend.INSTANCE.listDevices();
@@ -55,7 +55,7 @@ public final class CaptureBackendSmoke {
         require("fake:one".equals(overridden.get(1).id()), "override device missing");
         AudioCaptureBackends.clearOverride();
 
-        AkashicVoiceConfig.setCaptureBackend("auto");
+        AkashicVoiceChatConfig.setCaptureBackend("auto");
         require("Auto".equals(AudioCaptureBackends.get().name()), "override did not clear");
         System.out.println("capture-backend-smoke-ok devices=" + devices.size());
     }

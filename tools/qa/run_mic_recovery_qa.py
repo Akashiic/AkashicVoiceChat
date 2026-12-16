@@ -31,7 +31,7 @@ if java_home is None:
     status.update(state='BLOCKED', reason='Set JAVA8_HOME to an actual JDK 8')
     save()
     raise SystemExit(2)
-client = 'src/main/java/dev/akashic/voice/voice/client/'
+client = 'src/main/java/dev/akashic/voicechat/client/'
 sources = [client + 'VoiceClient.java', client + 'MicCapture.java',
            client + 'jitter/OpusJitterBuffer.java', 'tools/qa/MicSequenceRecoverySmoke.java']
 optional = [client + 'audio/capture/MicCaptureSession.java', 'tools/qa/MicCaptureSessionSmoke.java']
@@ -40,6 +40,7 @@ if args.all_smokes:
     for base in (root / 'src/main/java', root / 'shared/client-protocol/src/main/java'):
         sources += [path.relative_to(root).as_posix() for path in sorted(base.rglob('*.java'))]
     sources += [path.relative_to(root).as_posix() for path in sorted((root / 'tools/qa').glob('*Smoke.java'))]
+    sources.append('tools/qa/QualityTestEnvironment.java')
     sources = list(dict.fromkeys(sources))
 status.update(java_home=str(java_home), source_sha256={})
 inputs = []
@@ -58,14 +59,16 @@ java = str(java_home / 'bin' / ('java.exe' if os.name == 'nt' else 'java'))
 javac = str(java_home / 'bin' / ('javac.exe' if os.name == 'nt' else 'javac'))
 commands = [[javac, '-encoding', 'UTF-8', '-sourcepath', '', '-implicit:none',
     '-cp', classpath, '-d', str(classes)] + inputs,
-    [java, '-cp', classpath, 'dev.akashic.voice.voice.client.MicSequenceRecoverySmoke']]
+    [java, '-cp', classpath, 'dev.akashic.voicechat.client.MicSequenceRecoverySmoke']]
 if (root / 'tools/qa/MicCaptureSessionSmoke.java').is_file():
     commands.append([java, '-cp', classpath,
-        'dev.akashic.voice.voice.client.audio.capture.MicCaptureSessionSmoke'])
+        'dev.akashic.voicechat.client.audio.capture.MicCaptureSessionSmoke'])
 if args.all_smokes:
     for name in sources:
         path = root / name
-        if not name.startswith('tools/qa/') or path.name in ('MicSequenceRecoverySmoke.java', 'MicCaptureSessionSmoke.java'):
+        if not name.startswith('tools/qa/') or not path.name.endswith('Smoke.java'):
+            continue
+        if path.name in ('MicSequenceRecoverySmoke.java', 'MicCaptureSessionSmoke.java'):
             continue
         text = path.read_text(encoding='utf-8')
         package = re.search(r'^package ([\w.]+);', text, re.MULTILINE)

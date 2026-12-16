@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 
 ## [Unreleased]
 
+### Changed
+- AkashicVoiceChat now uses `dev.akashic.voicechat`, branded packets and JARs, new plugin IDs, and a shared channel and authentication namespace. Follow the [migration guide](docs/MIGRATION.md) for the coordinated upgrade.
+
 ### Added
 - Repository consolidation (2026-10-04): upstream ProxyChat history completed, uncommitted active tree snapshotted (`ee8920f`), RC7 source imported (`26023d4`), evidence archive (`docs/evidence/`), operator tooling (`tools/homologation/rc7-v3.8/`), project documentation, issue register.
 - [`docs/FIELD_EVIDENCE_2026-10.md`](docs/FIELD_EVIDENCE_2026-10.md): first analysis of real client logs.

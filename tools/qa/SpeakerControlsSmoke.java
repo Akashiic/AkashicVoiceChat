@@ -1,11 +1,11 @@
-package dev.akashic.voice.voice.client.playback;
+package dev.akashic.voicechat.client.playback;
 
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.client.playback.EpochClientFlowSmoke.Fixture;
-import static dev.akashic.voice.voice.client.playback.EpochClientFlowSmoke.*;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.client.playback.EpochClientFlowSmoke.Fixture;
+import static dev.akashic.voicechat.client.playback.EpochClientFlowSmoke.*;
 
 /** Actual playback/control classes plus encrypted client flow; no physical audio. */
 public final class SpeakerControlsSmoke {
@@ -38,7 +38,7 @@ public final class SpeakerControlsSmoke {
         test("group_audio_keeps_nonspatial_semantics", SpeakerControlsSmoke::group);
         test("deafen_preserves_individual_settings", SpeakerControlsSmoke::deafen);
         test("fresh_session_does_not_inherit_another_servers_controls", SpeakerControlsSmoke::fresh);
-        String previous=AkashicVoiceConfig.opusBackend(); AkashicVoiceConfig.setOpusBackend("java");
+        String previous=AkashicVoiceChatConfig.opusBackend(); AkashicVoiceChatConfig.setOpusBackend("java");
         try {
             test("encrypted_two_speakers_mute_independently", SpeakerControlsSmoke::encrypted);
             test("encrypted_muted_decoder_keeps_sequence", SpeakerControlsSmoke::decodeContinuity);
@@ -46,7 +46,7 @@ public final class SpeakerControlsSmoke {
             test("queued_opus_cannot_cross_rapid_mute", SpeakerControlsSmoke::queuedOpus);
             test("muted_opus_cannot_reappear_after_resume", SpeakerControlsSmoke::mutedOpus);
             test("positive_volume_change_keeps_buffered_opus", SpeakerControlsSmoke::bufferedPositive);
-        } finally { AkashicVoiceConfig.setOpusBackend(previous); }
+        } finally { AkashicVoiceChatConfig.setOpusBackend(previous); }
         System.out.println("SPEAKER_CONTROLS_OK scenarios="+passed);
     }
     static void defaults() {

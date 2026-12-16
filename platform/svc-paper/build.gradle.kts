@@ -8,17 +8,9 @@ dependencies {
 }
 
 tasks.jar {
-    dependsOn(project(":bridge-core").tasks.named("jar"))
-    dependsOn(project(":client-protocol").tasks.named("jar"))
-    dependsOn(project(":agent-protocol").tasks.named("jar"))
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from({
-        configurations.runtimeClasspath.get()
-            .filter {
-                it.name.startsWith("bridge-core")
-                    || it.name.startsWith("client-protocol")
-                    || it.name.startsWith("agent-protocol")
-            }
-            .map { zipTree(it) }
-    })
+    for (module in listOf(":bridge-core", ":client-protocol", ":agent-protocol")) {
+        val archive = project(module).tasks.named<Jar>("jar").flatMap { it.archiveFile }
+        from(archive.map { zipTree(it) })
+    }
 }

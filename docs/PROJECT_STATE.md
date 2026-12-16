@@ -1,8 +1,16 @@
-# Akashic Voice — Project state
+# AkashicVoiceChat — Project state
 
 **As of:** 2026-10-04 · **Baseline reviewed:** RC7 (`AV-PREMIUM-HARDENING-RC7-20260917-58`) · **Stable release:** not approved · **Production deployed:** no
 
 This is the single source of truth for continuation decisions. Where it disagrees with an older document (`ROADMAP.md`, `PROGRESS_REVIEW_*`, `CONTINUITY.md`), this file and the evidence receipts under `docs/evidence/` win; the older files remain as history.
+
+## Client menu design decision (2026-12-16)
+
+Akashiic approved [Jade, sketch 06](design/jade-06.png) as the official design reference for the AkashicVoiceChat menu. Preserve its dark block panels, jade accents, group controls on the left, individual voice controls on the right and quick actions below. Akashiic selected [Brisa 02](design/brisa.svg) as the default icon set and [Gelo 07](design/gelo.svg) as the optional solid set.
+
+The Forge implementation reads the local `client.iconTheme` preference (`brisa` or `gelo`) for the menu, HUD and speaking indicator. The hub shows up to three heard speakers and keeps search, paging and reset under All. Individual volume and mute remain session-local. Master volume persists. The accepted design and headless checks still require in-game verification of rendering and input.
+
+The editable SVG sheets use the row order of `IconRenderer.Icon`. Export each sheet as a 128 × 128 transparent PNG under `src/main/resources/assets/akashicvoicechat/textures/gui/` and keep its texture metadata. Run `tools/qa/JadeThemeSmoke.java` on the Forge development classpath to check the icon states, preference round trip, layout and drag behavior.
 
 ## 1. Evidence grading used throughout
 

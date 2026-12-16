@@ -1,6 +1,6 @@
-# Akashic Voice Platform
+# AkashicVoiceChat Platform
 
-Server-side platform for cross-backend and cross-protocol Akashic Voice routing.
+Server-side platform for cross-backend and cross-protocol AkashicVoiceChat routing.
 
 The platform is intentionally isolated from the Forge 1.7.10 client artifact. The client/common wire remains Java 8; Paper/SVC modules target Java 21; the Velocity 4.0.0 gateway targets Java 25.
 
@@ -17,7 +17,7 @@ The platform is intentionally isolated from the Forge 1.7.10 client artifact. Th
 The local integration path is implemented and QA-tested, but is not yet approved as a live deployment.
 
 Implemented/tested locally:
-- Forge legacy `AkashicVoice` bootstrap framing and proxy-triggered rebootstrap on backend transfer;
+- Forge legacy `AkashicVoiceChat` bootstrap framing and proxy-triggered rebootstrap on backend transfer;
 - backend-bound voice identities and 256-bit bootstrap secrets;
 - client ↔ Gateway UDP HELLO/CHALLENGE/AUTH_RESPONSE/AES-GCM using the same Java 8 source as the mod;
 - authenticated PSK agent channel with HKDF domain separation, AES-GCM, replay protection and reconnect handling;
@@ -52,7 +52,7 @@ agent-psk.forbidden-1.base64=<forbidden-only-secret>
 The Paper bridge for `backend-id: lobby` must receive only the value from `agent-psk.lobby.base64` in its `gateway.psk-base64` setting. A backend PSK must never be copied to another backend. Legacy single-key configs are migrated automatically only when exactly one backend is allowed; a legacy global key with multiple backends is rejected.
 ## Homologation diagnostics
 
-- Velocity: `/avgateway status` (permission `akashicvoice.gateway.status`). Shows runtime state, UDP/agent ports, backend route readiness, active/pending sessions, accepted MIC/downlink/reset counters and aggregate reject counters. It never prints player identities, bootstrap secrets, nonces or PSKs.
-- Paper lobby: `/avbridge status` (permission `akashicvoice.bridge.status`, default OP). Shows Gateway connectivity, SVC API binding, desired managed players, active bridge sessions and identity-binding count.
+- Velocity: `/avgateway status` (permission `akashicvoicechat.gateway.status`). Shows runtime state, UDP/agent ports, backend route readiness, active/pending sessions, accepted MIC/downlink/reset counters and aggregate reject counters. It never prints player identities, bootstrap secrets, nonces or PSKs.
+- Paper lobby: `/avbridge status` (permission `akashicvoicechat.bridge.status`, default OP). Shows Gateway connectivity, SVC API binding, desired managed players, active bridge sessions and identity-binding count.
 
 Use both commands together during live tests: if the Gateway route is `UP` but the Paper bridge reports `DISCONNECTED`, investigate the agent link/PSK; if both are healthy but `micIn` does not rise, investigate client bootstrap/UDP; if `micIn` rises but active Paper sessions stay at zero, investigate local player/SVC binding.

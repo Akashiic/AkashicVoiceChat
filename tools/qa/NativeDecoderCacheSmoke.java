@@ -1,7 +1,7 @@
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
-import dev.akashic.voice.voice.common.codec.NativeOpusDecoder;
+import dev.akashic.voicechat.common.codec.NativeOpusDecoder;
 
 public final class NativeDecoderCacheSmoke {
     public static void main(String[] args) throws Exception {

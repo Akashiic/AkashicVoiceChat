@@ -79,7 +79,7 @@ def main():
             changed = sorted(name for name in set(after) | set(state['source_sha256'])
                 if after.get(name) != state['source_sha256'].get(name))
             state['changed_inputs'] = changed
-            allowed = {'src/main/java/dev/akashic/voice/voice/client/' + suffix
+            allowed = {'src/main/java/dev/akashic/voicechat/client/' + suffix
                 for suffix in ('MicCapture.java', 'VoiceClient.java', 'audio/capture/MicCaptureSession.java')}
             if changed and not (args.format_mic and set(changed) <= allowed):
                 state.update(state='STALE', exit_code=3)

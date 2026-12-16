@@ -1,10 +1,10 @@
 import java.lang.management.ManagementFactory;
 
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.common.codec.AudioFormatSpec;
-import dev.akashic.voice.voice.common.codec.OpusCodecFactory;
-import dev.akashic.voice.voice.common.codec.OpusDecoder;
-import dev.akashic.voice.voice.common.codec.OpusEncoder;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.common.codec.AudioFormatSpec;
+import dev.akashic.voicechat.common.codec.OpusCodecFactory;
+import dev.akashic.voicechat.common.codec.OpusDecoder;
+import dev.akashic.voicechat.common.codec.OpusEncoder;
 
 public final class CodecBackendPerformanceProbe {
     private static final int WARMUP = 1000;
@@ -17,9 +17,9 @@ public final class CodecBackendPerformanceProbe {
     }
 
     private static void run(String mode) {
-        AkashicVoiceConfig.setOpusBackend(mode);
+        AkashicVoiceChatConfig.setOpusBackend(mode);
         OpusCodecFactory.resetBackendProbeForTests();
-        AkashicVoiceConfig.setOpusBackend(mode);
+        AkashicVoiceChatConfig.setOpusBackend(mode);
         short[] pcm = speechLikePcm();
         byte[] encoded = new byte[AudioFormatSpec.MAX_OPUS_PAYLOAD];
         short[] decoded = new short[AudioFormatSpec.FRAME_SAMPLES];

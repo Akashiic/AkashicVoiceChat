@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.client.acoustics;
+package dev.akashic.voicechat.client.acoustics;
 
 public final class AcousticProfileContractSmoke {
     private static int passed;

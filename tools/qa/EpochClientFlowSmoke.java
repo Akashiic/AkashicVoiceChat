@@ -1,17 +1,17 @@
-package dev.akashic.voice.voice.client.playback;
+package dev.akashic.voicechat.client.playback;
 
 import java.lang.reflect.*;
 import java.net.*;
 import java.nio.ByteBuffer;
 import java.util.*;
 import java.util.concurrent.BlockingQueue;
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.client.VoiceClient;
-import dev.akashic.voice.voice.client.MicCapture;
-import dev.akashic.voice.voice.client.jitter.DecoderStream;
-import dev.akashic.voice.voice.common.*;
-import dev.akashic.voice.voice.common.codec.*;
-import dev.akashic.voice.voice.common.crypto.*;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.client.VoiceClient;
+import dev.akashic.voicechat.client.MicCapture;
+import dev.akashic.voicechat.client.jitter.DecoderStream;
+import dev.akashic.voicechat.common.*;
+import dev.akashic.voicechat.common.codec.*;
+import dev.akashic.voicechat.common.crypto.*;
 
 /** Production VoiceClient/crypto/jitter/decoder/playback queue. Only the physical audio sink is fake. */
 public final class EpochClientFlowSmoke {
@@ -23,8 +23,8 @@ public final class EpochClientFlowSmoke {
         test.run(); passed++; System.out.println("PASS " + name);
     }
     public static void main(String[] args) throws Exception {
-        String previous = AkashicVoiceConfig.opusBackend();
-        AkashicVoiceConfig.setOpusBackend("java");
+        String previous = AkashicVoiceChatConfig.opusBackend();
+        AkashicVoiceChatConfig.setOpusBackend("java");
         try {
             run("offered_capabilities_use_encrypted_udp", EpochClientFlowSmoke::capabilityOffer);
             run("legacy_server_fallback_remains", EpochClientFlowSmoke::legacy);
@@ -39,7 +39,7 @@ public final class EpochClientFlowSmoke {
             run("pcm_pool_returns_all_frames_after_retirement", EpochClientFlowSmoke::pool);
             run("closed_decoder_rejects_late_maintenance_work", EpochClientFlowSmoke::closedDecoder);
             run("new_crypto_session_accepts_epoch_one_again", EpochClientFlowSmoke::rekey);
-        } finally { AkashicVoiceConfig.setOpusBackend(previous); }
+        } finally { AkashicVoiceChatConfig.setOpusBackend(previous); }
         System.out.println("EPOCH_CLIENT_FLOW_OK scenarios=" + passed);
     }
     static void capabilityOffer() throws Exception {
@@ -106,7 +106,7 @@ public final class EpochClientFlowSmoke {
         try (Fixture f = new Fixture()) {
             f.offer(); f.burst(A, 1, 0); f.flush(); f.pump();
             f.legacyBurst(A, 10);
-            ByteBuffer b = ByteBuffer.allocate(1500); new SoundResetPacket(A).write(b); f.deliver(f.seal(b));
+            ByteBuffer b = ByteBuffer.allocate(1500); new AkashicVoiceChatSoundResetPacket(A).write(b); f.deliver(f.seal(b));
             f.deliver(f.sealFrame(A, 1, 3)); f.flush(); f.pump();
             check(f.frames() == 4 && f.made.size() == 1, "legacy packets bypassed epoch state");
         }
@@ -215,21 +215,21 @@ public final class EpochClientFlowSmoke {
             DatagramPacket request=new DatagramPacket(new byte[1500],1500);server.receive(request);
             ByteBuffer plain=ByteBuffer.allocate(1500);
             check(serverCrypto.open(ByteBuffer.wrap(request.getData(),0,request.getLength()),plain),"capability offer failed AEAD");
-            check(plain.get()==WirePacketType.CAPABILITIES&&VoiceCapabilities.read(plain)==VoiceCapabilities.SUPPORTED,"wrong capability offer");
+            check(plain.get()==AkashicVoiceChatWirePacketType.CAPABILITIES&&VoiceCapabilities.read(plain)==VoiceCapabilities.SUPPORTED,"wrong capability offer");
         }
-        SoundFrameV2Packet frame(UUID sender,int sequence) {
+        AkashicVoiceChatSoundFrameV2Packet frame(UUID sender,int sequence) {
             OpusEncoder encoder=encoders.get(sender);
             if(encoder==null){encoder=OpusCodecFactory.createEncoder();encoders.put(sender,encoder);}
             int n=encoder.encode(pcm,encoded);
-            return new SoundFrameV2Packet(sender,true,true,11,64,22,12.5F,sequence,Arrays.copyOf(encoded,n));
+            return new AkashicVoiceChatSoundFrameV2Packet(sender,true,true,11,64,22,12.5F,sequence,Arrays.copyOf(encoded,n));
         }
         byte[] sealFrame(UUID sender,long epoch,int sequence) {
             Long current=encoderEpochs.get(sender);
             if(current==null||current.longValue()!=epoch){OpusEncoder old=encoders.remove(sender);if(old!=null)old.close();encoderEpochs.put(sender,epoch);}
-            ByteBuffer b=ByteBuffer.allocate(1500);new SoundFrameV3Packet(epoch,frame(sender,sequence)).write(b);return seal(b);
+            ByteBuffer b=ByteBuffer.allocate(1500);new AkashicVoiceChatSoundFrameV3Packet(epoch,frame(sender,sequence)).write(b);return seal(b);
         }
         byte[] sealReset(UUID sender,long epoch) {
-            ByteBuffer b=ByteBuffer.allocate(1500);new SoundResetV3Packet(sender,epoch).write(b);return seal(b);
+            ByteBuffer b=ByteBuffer.allocate(1500);new AkashicVoiceChatSoundResetV3Packet(sender,epoch).write(b);return seal(b);
         }
         byte[] sealCapabilities(int value) {
             ByteBuffer b=ByteBuffer.allocate(1500);VoiceCapabilities.write(b,true,value);return seal(b);

@@ -1,6 +1,6 @@
-Akashic Voice - Native Opus license notice provenance
+AkashicVoiceChat - Native Opus license notice provenance
 
-The six crates below declare dual licenses in their checksum-verified crates.io archives but do not ship LICENSE/COPYING files in those archives. Akashic Voice therefore includes the corresponding upstream-project license texts separately.
+The six crates below declare dual licenses in their checksum-verified crates.io archives but do not ship LICENSE/COPYING files in those archives. AkashicVoiceChat therefore includes the corresponding upstream-project license texts separately.
 
 indenter 0.3.3
 crate SHA-256: ce23b50ad8242c51a442f3ff322d56b02f08852c77e4c0b4d3fd684abc89c683

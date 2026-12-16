@@ -1,0 +1,118 @@
+key.akashicvoicechat.category=AkashicVoiceChat
+key.akashicvoicechat.ptt=Sprechen (PTT)
+key.akashicvoicechat.mute=Mikrofon ein-/ausschalten
+key.akashicvoicechat.openSettings=Voice Chat öffnen
+
+akashicvoicechat.gui.done=Fertig
+
+akashicvoicechat.gui.hub.title=AkashicVoiceChat
+akashicvoicechat.gui.hub.settings=Einstellungen
+akashicvoicechat.gui.hub.group=Gruppe
+
+akashicvoicechat.gui.set.title=Voice-Chat-Einstellungen
+akashicvoicechat.gui.set.volume=Lautstärke
+akashicvoicechat.gui.set.micAmp=Mikrofon-Verstärkung
+akashicvoicechat.gui.set.noise=Hochpassfilter
+akashicvoicechat.gui.set.activation=Aktivierungstyp
+akashicvoicechat.gui.set.threshold=Aktivierungsschwelle
+akashicvoicechat.gui.set.enableMicTest=Mikrofon-Test aktivieren
+akashicvoicechat.gui.set.disableMicTest=Mikrofon-Test deaktivieren
+akashicvoicechat.gui.set.audio3d=3D-Audio
+akashicvoicechat.gui.set.audio3d.normal=Normal
+akashicvoicechat.gui.set.audio3d.off=Aus
+akashicvoicechat.gui.set.indicators=Sprech-Indikator über Köpfen
+akashicvoicechat.gui.set.selectMic=Mikrofon wählen
+akashicvoicechat.gui.set.selectSpeaker=Lautsprecher wählen
+akashicvoicechat.gui.set.speakerNote1=Die Sprachausgabe folgt automatisch dem aktuellen System-Standardgerät.
+akashicvoicechat.gui.set.speakerNote2=Trennen, Verbinden oder Standardgerätewechsel startet die Wiederherstellung.
+akashicvoicechat.gui.set.speakerDevice=Aktuelle Ausgabe: %s
+akashicvoicechat.gui.set.speakerUnknown=Systemstandard
+akashicvoicechat.gui.set.speakerRecovering=Sprachausgabe wird wiederhergestellt...
+
+akashicvoicechat.gui.group.title=Gruppe
+akashicvoicechat.gui.group.notInOne=Du bist in keiner Gruppe.
+akashicvoicechat.gui.group.create=Gruppe erstellen
+akashicvoicechat.gui.group.invite=Spieler einladen
+akashicvoicechat.gui.group.leave=Gruppe verlassen
+akashicvoicechat.gui.group.invitePicker=Spieler einladen
+akashicvoicechat.gui.group.noOne=Keine anderen Spieler mit der Mod online.
+akashicvoicechat.gui.group.invited=%s eingeladen.
+akashicvoicechat.gui.group.owner=Besitzer
+akashicvoicechat.gui.invite.title=Gruppen-Einladung
+akashicvoicechat.gui.invite.body=%s lädt dich zu '%s' ein.
+akashicvoicechat.gui.invite.accept=Annehmen
+akashicvoicechat.gui.invite.decline=Ablehnen
+
+akashicvoicechat.gui.wizard.title=Willkommen beim Voice Chat
+akashicvoicechat.gui.wizard.subtitle=Wähle ein Mikrofon und schau auf den Pegel beim Sprechen.
+akashicvoicechat.gui.wizard.device=Mikrofon
+akashicvoicechat.gui.wizard.testHint=Sprich jetzt — der Balken sollte ausschlagen.
+akashicvoicechat.gui.wizard.noMics=Kein Mikrofon erkannt
+
+akashicvoicechat.gui.runWizard=Setup-Assistent erneut öffnen
+akashicvoicechat.gui.mode=Modus
+akashicvoicechat.gui.mode.ptt=Push-to-Talk
+akashicvoicechat.gui.mode.voice=Sprache
+akashicvoicechat.gui.mode.always=Immer an
+akashicvoicechat.gui.mic=Mikrofon
+akashicvoicechat.gui.muted=Stumm
+akashicvoicechat.gui.unmuted=Aktiv
+akashicvoicechat.gui.volume=Lautstärke
+
+# Halten-zum-Sprechen Oberfläche
+akashicvoicechat.gui.touch.title=Zum Sprechen halten
+akashicvoicechat.gui.touch.hold=ZUM SPRECHEN GEDRÜCKT HALTEN
+akashicvoicechat.gui.touch.talking=DU SPRICHST - LOSLASSEN ZUM STOPPEN
+akashicvoicechat.gui.touch.enablePtt=Push-to-Talk-Modus aktivieren
+akashicvoicechat.gui.touch.pttEnabled=Push-to-Talk-Modus aktiv
+akashicvoicechat.gui.touch.ready=Bereit - drücken und halten
+akashicvoicechat.gui.touch.muted=Mikrofon ist stummgeschaltet
+akashicvoicechat.gui.touch.needsPtt=Zuerst Push-to-Talk aktivieren
+akashicvoicechat.gui.touch.offline=Sprachverbindung ist offline
+akashicvoicechat.gui.touch.connecting=Sprachverbindung wird authentifiziert
+akashicvoicechat.gui.touch.unfocused=Spielfenster wieder fokussieren
+akashicvoicechat.gui.touch.holdHint=Verlassen, Loslassen, Fokusverlust oder Serverwechsel stoppt Touch-PTT
+akashicvoicechat.gui.touch.keyboardHint=Physisches Push-to-Talk bleibt unabhängig
+akashicvoicechat.gui.touch.saveFailed=Modus im Speicher geändert; Speichern fehlgeschlagen
+akashicvoicechat.gui.touch.small=Fenster vergrößern oder GUI-Skalierung reduzieren
+
+# Aggregierte Transportdiagnose auf dem Client
+akashicvoicechat.gui.hub.status.offline=Voice: offline
+akashicvoicechat.gui.hub.status.connecting=Voice: verbindet | rx %s | Streams %s/%s | verworfen %s
+akashicvoicechat.gui.hub.status.refreshing=Voice: Sitzung wird erneuert | rx %s | Streams %s/%s | verworfen %s
+akashicvoicechat.gui.hub.status.online=Voice: online | rx %s | Streams %s/%s | verworfen %s
+
+# Jade
+akashicvoicechat.gui.set.theme=Symbolthema: %s
+akashicvoicechat.gui.hub.sound=Ton
+akashicvoicechat.gui.hub.quality=Qualität
+akashicvoicechat.gui.hub.touch=Tippen
+akashicvoicechat.gui.hub.solo=Solo
+akashicvoicechat.gui.hub.member=Mitglied
+akashicvoicechat.gui.hub.noGroup=Keine Gruppe
+akashicvoicechat.gui.hub.back=Zurück zum Spiel
+akashicvoicechat.gui.hub.all=Alle
+akashicvoicechat.gui.hub.master=Gesamt
+akashicvoicechat.gui.hub.talking=Spricht
+akashicvoicechat.gui.hub.online=Verbunden
+akashicvoicechat.gui.hub.offline=Offline
+akashicvoicechat.gui.hub.refreshing=Neu verbinden
+akashicvoicechat.gui.hub.connecting=Verbindungsaufbau
+akashicvoicechat.gui.hub.players=Spielerstimmen
+akashicvoicechat.gui.speakers.title=Spielerstimmen
+akashicvoicechat.gui.speakers.session=Relative Lautstärke für diese Sitzung
+akashicvoicechat.gui.speakers.search=Name oder UUID suchen
+akashicvoicechat.gui.speakers.empty=Noch keine Stimmen
+akashicvoicechat.gui.speakers.offline=Wiedergabe nicht verfügbar
+akashicvoicechat.gui.speakers.select=Stimme auswählen
+akashicvoicechat.gui.speakers.page=%s / %s  |  %s Stimmen
+akashicvoicechat.gui.speakers.mute=Stumm
+akashicvoicechat.gui.speakers.unmute=Aktiv
+akashicvoicechat.gui.speakers.muted=[stumm]
+akashicvoicechat.gui.speakers.reset=Standard
+akashicvoicechat.gui.speakers.small=Spielfenster vergrößern
+akashicvoicechat.gui.hub.manage=Gruppe verwalten
+akashicvoicechat.gui.hub.shortSettings=Optionen
+akashicvoicechat.gui.hub.shortMic=Mikro
+akashicvoicechat.gui.hub.touchLabel=Sprechtaste
+akashicvoicechat.gui.hub.masterLabel=Gesamtlautstärke

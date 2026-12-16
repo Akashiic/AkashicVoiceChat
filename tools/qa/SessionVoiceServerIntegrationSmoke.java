@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.server;
+package dev.akashic.voicechat.server;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -9,13 +9,13 @@ import java.util.Arrays;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
-import dev.akashic.voice.voice.common.AuthAckPacket;
-import dev.akashic.voice.voice.common.MicFramePacket;
-import dev.akashic.voice.voice.common.SessionHandshakePackets;
-import dev.akashic.voice.voice.common.WirePacketType;
-import dev.akashic.voice.voice.common.crypto.HandshakeProof;
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.AkashicVoiceChatAuthAckPacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatSessionHandshakePackets;
+import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
+import dev.akashic.voicechat.common.crypto.HandshakeProof;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 public final class SessionVoiceServerIntegrationSmoke {
     private static void check(boolean ok, String message) {
@@ -53,7 +53,7 @@ public final class SessionVoiceServerIntegrationSmoke {
                 "stale session created pending handshake");
 
             sendSessionHello(client, sessionId, player, clientNonce);
-            SessionHandshakePackets.Challenge challenge = SessionHandshakePackets.readChallenge(receive(client));
+            AkashicVoiceChatSessionHandshakePackets.Challenge challenge = AkashicVoiceChatSessionHandshakePackets.readChallenge(receive(client));
             check(challenge != null, "session challenge missing");
             check(sessionId.equals(challenge.sessionId), "challenge session id mismatch");
             SessionKeys keys = SessionKeys.derive(secret, clientNonce, challenge.serverNonce, sessionId);
@@ -67,15 +67,15 @@ public final class SessionVoiceServerIntegrationSmoke {
                 keys.close();
             }
 
-            ByteBuffer response = ByteBuffer.allocate(SessionHandshakePackets.AUTH_RESPONSE_BYTES);
-            SessionHandshakePackets.writeAuthResponse(response, sessionId, proof);
+            ByteBuffer response = ByteBuffer.allocate(AkashicVoiceChatSessionHandshakePackets.AUTH_RESPONSE_BYTES);
+            AkashicVoiceChatSessionHandshakePackets.writeAuthResponse(response, sessionId, proof);
             send(client, response);
 
             ByteBuffer authPlain = ByteBuffer.allocate(256);
             check(clientCrypto.open(receive(client), authPlain), "session AUTH_ACK did not decrypt");
-            check(authPlain.get() == WirePacketType.AUTH_ACK, "wrong session auth inner type");
-            AuthAckPacket ack = AuthAckPacket.read(authPlain);
-            check(ack != null && ack.status == AuthAckPacket.STATUS_OK, "session auth rejected");
+            check(authPlain.get() == AkashicVoiceChatWirePacketType.AUTH_ACK, "wrong session auth inner type");
+            AkashicVoiceChatAuthAckPacket ack = AkashicVoiceChatAuthAckPacket.read(authPlain);
+            check(ack != null && ack.status == AkashicVoiceChatAuthAckPacket.STATUS_OK, "session auth rejected");
             waitFor(() -> server.metricsSnapshot().activeSessions() == 1, "session was not installed");
 
             byte[] opus = new byte[] {3, 1, 4, 1, 5};
@@ -98,7 +98,7 @@ public final class SessionVoiceServerIntegrationSmoke {
                 "session-id rejection poisoned replay counter");
 
             ByteBuffer disconnectPlain = ByteBuffer.allocate(8);
-            disconnectPlain.put(WirePacketType.DISCONNECT);
+            disconnectPlain.put(AkashicVoiceChatWirePacketType.DISCONNECT);
             ByteBuffer disconnectWire = ByteBuffer.allocate(128);
             check(clientCrypto.seal(disconnectPlain, disconnectWire), "session disconnect seal failed");
             send(client, disconnectWire);
@@ -136,14 +136,14 @@ public final class SessionVoiceServerIntegrationSmoke {
 
     private static void sendSessionHello(DatagramSocket socket, UUID sessionId, UUID playerId,
         byte[] clientNonce) throws Exception {
-        ByteBuffer hello = ByteBuffer.allocate(SessionHandshakePackets.HELLO_BYTES);
-        SessionHandshakePackets.writeHello(hello, sessionId, playerId, clientNonce);
+        ByteBuffer hello = ByteBuffer.allocate(AkashicVoiceChatSessionHandshakePackets.HELLO_BYTES);
+        AkashicVoiceChatSessionHandshakePackets.writeHello(hello, sessionId, playerId, clientNonce);
         send(socket, hello);
     }
 
     private static byte[] sealedMic(SessionCrypto crypto, int sequence, byte[] opus) {
         ByteBuffer plain = ByteBuffer.allocate(128);
-        MicFramePacket.write(plain, sequence, opus, opus.length);
+        AkashicVoiceChatMicFramePacket.write(plain, sequence, opus, opus.length);
         ByteBuffer wire = ByteBuffer.allocate(256);
         check(crypto.seal(plain, wire), "session mic seal failed");
         return Arrays.copyOf(wire.array(), wire.position());

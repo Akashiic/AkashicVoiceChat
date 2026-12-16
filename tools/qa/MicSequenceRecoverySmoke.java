@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.client;
+package dev.akashic.voicechat.client;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -10,11 +10,11 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.UUID;
 
-import dev.akashic.voice.voice.client.jitter.OpusJitterBuffer;
-import dev.akashic.voice.voice.common.MicFramePacket;
-import dev.akashic.voice.voice.common.WirePacketType;
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.client.jitter.OpusJitterBuffer;
+import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 /** Actual VoiceClient -> encrypted loopback UDP; no game, microphone or OpenAL startup. */
 public final class MicSequenceRecoverySmoke {
@@ -34,7 +34,7 @@ public final class MicSequenceRecoverySmoke {
             int[] captureSequences = {0, 1, 2, 0, 1, 0, 1, 2, 3};
             OpusJitterBuffer jitter = new OpusJitterBuffer(8, 2, 40_000_000L);
             for (int i = 0; i < captureSequences.length; i++) {
-                MicFramePacket packet = fixture.frame(captureSequences[i]);
+                AkashicVoiceChatMicFramePacket packet = fixture.frame(captureSequences[i]);
                 require(packet.sequence == i, "capture restart reused media sequence: expected "
                     + i + " but got " + packet.sequence);
                 long now = 1L + i * 20_000_000L;
@@ -64,7 +64,7 @@ public final class MicSequenceRecoverySmoke {
             int expected = Integer.MAX_VALUE - 1;
             OpusJitterBuffer jitter = new OpusJitterBuffer(8, 2, 40_000_000L);
             for (int i = 0; i < 5; i++) {
-                MicFramePacket packet = fixture.frame(0);
+                AkashicVoiceChatMicFramePacket packet = fixture.frame(0);
                 require(packet.sequence == expected++, "signed sequence wrap changed order");
                 long now = 1L + i * 20_000_000L;
                 require(jitter.offer(packet.sequence, true, 0, 0, 0,
@@ -123,19 +123,19 @@ public final class MicSequenceRecoverySmoke {
             sink.sendAuthorizedFrame(captureSequence, opus, opus.length, MicGate.transmissionState());
         }
 
-        MicFramePacket frame(int captureSequence) throws Exception {
+        AkashicVoiceChatMicFramePacket frame(int captureSequence) throws Exception {
             send(captureSequence);
             return receiveFrame();
         }
 
-        MicFramePacket receiveFrame() throws Exception {
+        AkashicVoiceChatMicFramePacket receiveFrame() throws Exception {
             DatagramPacket wire = new DatagramPacket(new byte[1500], 1500);
             receiver.receive(wire);
             ByteBuffer plain = ByteBuffer.allocate(1500);
             require(serverCrypto.open(ByteBuffer.wrap(wire.getData(), 0, wire.getLength()), plain),
                 "encrypted microphone frame rejected");
-            require(plain.get() == WirePacketType.MIC_FRAME, "wrong packet type");
-            MicFramePacket packet = MicFramePacket.read(plain);
+            require(plain.get() == AkashicVoiceChatWirePacketType.MIC_FRAME, "wrong packet type");
+            AkashicVoiceChatMicFramePacket packet = AkashicVoiceChatMicFramePacket.read(plain);
             require(packet != null && packet.opusLength == opus.length, "corrupt payload");
             return packet;
         }

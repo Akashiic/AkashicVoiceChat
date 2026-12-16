@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.server;
+package dev.akashic.voicechat.server;
 
 public final class MediaRateLimiterSmoke {
     private static void require(boolean value, String message) {

@@ -1,4 +1,8 @@
-# Akashic Voice — resumo em português
+# AkashicVoiceChat — resumo em português
+
+O menu Jade abre com **O** por padrão. Em **Configurações → Tema dos ícones**, alterne entre **Brisa** (padrão, com contornos) e **Gelo** (ícones sólidos). Em janelas pequenas, o botão de configurações aparece como **Ajustes**. A escolha vale também para o HUD e fica salva neste cliente. Use **Todos** para buscar jogadores ou redefinir o volume individual. O volume por jogador vale só para a sessão atual.
+
+Para atualizar uma instalação existente, consulte o [guia de migração](MIGRATION.md). O histórico abaixo se refere ao RC7.
 
 **Data:** 2026-10-04 · **Estado:** release candidate **RC7**, sem versão estável, sem deploy de produção aprovado.
 

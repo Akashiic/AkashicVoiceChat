@@ -8,7 +8,7 @@ labels: ["type:defect", "needs-triage"]
 ## Build identity (required)
 
 - JAR SHA-256 (`Get-FileHash <jar> -Algorithm SHA256`):
-- Version label from the log (`Akashic Voice preInit ...`; **not** a build identity):
+- Version label from the log (`AkashicVoiceChat preInit ...`; **not** a build identity):
 - Mode (`direct` / gateway):
 - Platform (desktop / Android Pojav / Amethyst), JVM, LWJGL (2.9.1 / 3.x):
 - Co-installed audio-related mods (ArchaicFix, Angelica, lwjgl3ify, ...):

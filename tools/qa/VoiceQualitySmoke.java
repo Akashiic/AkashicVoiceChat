@@ -1,12 +1,12 @@
-package dev.akashic.voice.voice.common.codec;
+package dev.akashic.voicechat.common.codec;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.config.VoiceQualityPreset;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.config.VoiceQualityPreset;
 
 /** Real config and codecs, plus deterministic control-failure doubles; no audio hardware. */
 public final class VoiceQualitySmoke {
@@ -18,7 +18,7 @@ public final class VoiceQualitySmoke {
         body.run();passed++;System.out.println("PASS "+name);
     }
     public static void main(String[] args)throws Exception {
-        int previous=AkashicVoiceConfig.opusBitrate();String backend=AkashicVoiceConfig.opusBackend();
+        int previous=AkashicVoiceChatConfig.opusBitrate();String backend=AkashicVoiceChatConfig.opusBackend();
         try {
             test("preset_values_and_48k_default",VoiceQualitySmoke::presets);
             test("custom_bitrate_is_not_coerced",VoiceQualitySmoke::custom);
@@ -38,33 +38,33 @@ public final class VoiceQualitySmoke {
             test("legacy_48k_java_packets_unchanged",()->golden("java"));
             test("live_native_to_java_decode_all_rates",()->realStream("native"));
             test("live_java_to_native_decode_all_rates",()->realStream("java"));
-        } finally { AkashicVoiceConfig.setOpusBitrate(previous);AkashicVoiceConfig.setOpusBackend(backend); }
+        } finally { AkashicVoiceChatConfig.setOpusBitrate(previous);AkashicVoiceChatConfig.setOpusBackend(backend); }
         System.out.println("VOICE_QUALITY_OK scenarios="+passed);
     }
     static void presets() {
-        check(AkashicVoiceConfig.DEFAULT_OPUS_BITRATE==48000,"default bitrate changed");
+        check(AkashicVoiceChatConfig.DEFAULT_OPUS_BITRATE==48000,"default bitrate changed");
         check(VoiceQualityPreset.HD.bitrate()==48000,"HD no longer matches baseline");
         check(Arrays.equals(new int[]{24000,32000,48000,64000},
             Arrays.stream(VoiceQualityPreset.values()).mapToInt(VoiceQualityPreset::bitrate).toArray()),"unexpected matrix");
     }
     static void custom() {
-        AkashicVoiceConfig.setOpusBitrate(44123);
-        check(AkashicVoiceConfig.voiceQuality()==null && AkashicVoiceConfig.opusBitrate()==44123,"custom overwritten");
+        AkashicVoiceChatConfig.setOpusBitrate(44123);
+        check(AkashicVoiceChatConfig.voiceQuality()==null && AkashicVoiceChatConfig.opusBitrate()==44123,"custom overwritten");
     }
     static void invalid() {
-        AkashicVoiceConfig.setOpusBitrate(32000);
+        AkashicVoiceChatConfig.setOpusBitrate(32000);
         for(int rate:new int[]{-1,0,5999,128001,Integer.MAX_VALUE}) {
-            try{AkashicVoiceConfig.setOpusBitrate(rate);throw new AssertionError("invalid rate accepted");}
+            try{AkashicVoiceChatConfig.setOpusBitrate(rate);throw new AssertionError("invalid rate accepted");}
             catch(IllegalArgumentException expected){}
-            check(AkashicVoiceConfig.opusBitrate()==32000,"invalid update changed setting");
+            check(AkashicVoiceChatConfig.opusBitrate()==32000,"invalid update changed setting");
         }
-        try{AkashicVoiceConfig.setVoiceQuality(null);throw new AssertionError("null accepted");}
+        try{AkashicVoiceChatConfig.setVoiceQuality(null);throw new AssertionError("null accepted");}
         catch(IllegalArgumentException expected){}
     }
     static void selection() {
         for(VoiceQualityPreset preset:VoiceQualityPreset.values()) {
-            AkashicVoiceConfig.setVoiceQuality(preset);
-            check(AkashicVoiceConfig.opusBitrate()==preset.bitrate() && AkashicVoiceConfig.voiceQuality()==preset,"wrong preset");
+            AkashicVoiceChatConfig.setVoiceQuality(preset);
+            check(AkashicVoiceChatConfig.opusBitrate()==preset.bitrate() && AkashicVoiceChatConfig.voiceQuality()==preset,"wrong preset");
         }
     }
     static final class Fake implements OpusEncoder {
@@ -145,14 +145,14 @@ public final class VoiceQualitySmoke {
         Files.write(path,Arrays.asList("voice {"," I:opusBitrate=44123","}",
             "client {"," B:noiseSuppression=true","}"),StandardCharsets.UTF_8);
         try (cpw.mods.fml.relauncher.QualityTestEnvironment environment = new cpw.mods.fml.relauncher.QualityTestEnvironment(dir.toFile())) {
-        AkashicVoiceConfig.load(path.toFile());
-        check(AkashicVoiceConfig.opusBitrate()==44123 && AkashicVoiceConfig.voiceQuality()==null,"legacy custom lost");
-        check(AkashicVoiceConfig.noiseSuppression(),"legacy filter key lost");
-        AkashicVoiceConfig.save();AkashicVoiceConfig.load(path.toFile());
-        check(AkashicVoiceConfig.opusBitrate()==44123,"roundtrip coerced custom");
-        AkashicVoiceConfig.setVoiceQuality(VoiceQualityPreset.ECONOMY);AkashicVoiceConfig.save();
-        AkashicVoiceConfig.load(path.toFile());
-        check(AkashicVoiceConfig.opusBitrate()==24000 && AkashicVoiceConfig.noiseSuppression(),"preset roundtrip lost state");
+        AkashicVoiceChatConfig.load(path.toFile());
+        check(AkashicVoiceChatConfig.opusBitrate()==44123 && AkashicVoiceChatConfig.voiceQuality()==null,"legacy custom lost");
+        check(AkashicVoiceChatConfig.noiseSuppression(),"legacy filter key lost");
+        AkashicVoiceChatConfig.save();AkashicVoiceChatConfig.load(path.toFile());
+        check(AkashicVoiceChatConfig.opusBitrate()==44123,"roundtrip coerced custom");
+        AkashicVoiceChatConfig.setVoiceQuality(VoiceQualityPreset.ECONOMY);AkashicVoiceChatConfig.save();
+        AkashicVoiceChatConfig.load(path.toFile());
+        check(AkashicVoiceChatConfig.opusBitrate()==24000 && AkashicVoiceChatConfig.noiseSuppression(),"preset roundtrip lost state");
         String written=new String(Files.readAllBytes(path),StandardCharsets.UTF_8);
         check(!written.contains("S:voiceQuality="),"redundant conflicting preset field introduced");
         }
@@ -163,7 +163,7 @@ public final class VoiceQualitySmoke {
         return pcm;
     }
     static void golden(String backend) {
-        AkashicVoiceConfig.setOpusBackend(backend);AkashicVoiceConfig.setOpusBitrate(48000);
+        AkashicVoiceChatConfig.setOpusBackend(backend);AkashicVoiceChatConfig.setOpusBitrate(48000);
         OpusCodecFactory.resetBackendProbeForTests();
         try(OpusEncoder live=OpusCodecFactory.createEncoder();
             OpusEncoder fixed="native".equals(backend)?new NativeOpusEncoder(48000):new ConcentusOpusEncoder(48000)) {
@@ -176,7 +176,7 @@ public final class VoiceQualitySmoke {
         }
     }
     static void realStream(String backend) {
-        AkashicVoiceConfig.setOpusBackend(backend);AkashicVoiceConfig.setOpusBitrate(48000);
+        AkashicVoiceChatConfig.setOpusBackend(backend);AkashicVoiceChatConfig.setOpusBitrate(48000);
         OpusCodecFactory.resetBackendProbeForTests();
         try(OpusEncoder raw=OpusCodecFactory.createEncoder();
             OpusDecoder decoder="native".equals(backend)?new ConcentusOpusDecoder():new NativeOpusDecoder()) {
@@ -185,7 +185,7 @@ public final class VoiceQualitySmoke {
             byte[] packet=new byte[AudioFormatSpec.MAX_OPUS_PAYLOAD];short[] decoded=new short[960];
             int frames=0, lowBytes=0, highBytes=0;
             for(int bitrate:new int[]{24000,32000,48000,64000,44123,6000,128000,48000}) {
-                AkashicVoiceConfig.setOpusBitrate(bitrate);
+                AkashicVoiceChatConfig.setOpusBitrate(bitrate);
                 for(int i=0;i<30;i++) {
                     int count=encoder.encode(PCM,packet);
                     check(count>0 && count<=packet.length,"invalid Opus packet length");

@@ -1,10 +1,10 @@
-package dev.akashic.voice.voice.client.playback;
+package dev.akashic.voicechat.client.playback;
 
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.client.playback.EpochClientFlowSmoke.Fixture;
-import static dev.akashic.voice.voice.client.playback.EpochClientFlowSmoke.*;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.client.playback.EpochClientFlowSmoke.Fixture;
+import static dev.akashic.voicechat.client.playback.EpochClientFlowSmoke.*;
 
 /** Full production crypto/client/decoder/queues; only the physical audio sink is fake. */
 public final class IntegratedListeningSmoke {
@@ -14,8 +14,8 @@ public final class IntegratedListeningSmoke {
         action.run(); passed++; System.out.println("PASS " + name);
     }
     public static void main(String[] args) throws Exception {
-        String previous = AkashicVoiceConfig.opusBackend();
-        AkashicVoiceConfig.setOpusBackend("java");
+        String previous = AkashicVoiceChatConfig.opusBackend();
+        AkashicVoiceChatConfig.setOpusBackend("java");
         try {
             test("deafen_keeps_live_decoder_sequence", IntegratedListeningSmoke::continuity);
             test("epoch_and_delayed_packet_while_deafened", IntegratedListeningSmoke::epochs);
@@ -24,7 +24,7 @@ public final class IntegratedListeningSmoke {
             test("rekey_while_deafened", IntegratedListeningSmoke::rekeyWhileDeafened);
             test("two_speakers_resume_independently", IntegratedListeningSmoke::twoSpeakers);
             test("inflight_frame_cannot_cross_toggle", IntegratedListeningSmoke::inflight);
-        } finally { AkashicVoiceConfig.setOpusBackend(previous); }
+        } finally { AkashicVoiceChatConfig.setOpusBackend(previous); }
         System.out.println("INTEGRATED_LISTENING_OK scenarios=" + passed);
     }
     static void state(Fixture f) throws Exception {

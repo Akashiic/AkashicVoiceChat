@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.common;
+package dev.akashic.voicechat.common;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -6,15 +6,15 @@ import java.util.Random;
 import java.util.UUID;
 
 import com.plasmoverse.opus.OpusMode;
-import dev.akashic.voice.voice.common.codec.AudioFormatSpec;
-import dev.akashic.voice.voice.common.codec.ConcentusOpusDecoder;
-import dev.akashic.voice.voice.common.codec.ConcentusOpusEncoder;
-import dev.akashic.voice.voice.common.codec.NativeOpusDecoder;
-import dev.akashic.voice.voice.common.codec.NativeOpusEncoder;
-import dev.akashic.voice.voice.common.codec.OpusDecoder;
-import dev.akashic.voice.voice.common.codec.OpusEncoder;
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.codec.AudioFormatSpec;
+import dev.akashic.voicechat.common.codec.ConcentusOpusDecoder;
+import dev.akashic.voicechat.common.codec.ConcentusOpusEncoder;
+import dev.akashic.voicechat.common.codec.NativeOpusDecoder;
+import dev.akashic.voicechat.common.codec.NativeOpusEncoder;
+import dev.akashic.voicechat.common.codec.OpusDecoder;
+import dev.akashic.voicechat.common.codec.OpusEncoder;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 public final class MtuBudgetSmoke {
     interface Scenario { void run() throws Exception; }
@@ -57,17 +57,17 @@ public final class MtuBudgetSmoke {
     }
 
     static void micBudget() {
-        int datagram = WireProtocol.ENCRYPTED_OVERHEAD_BYTES + MicFramePacket.byteSize(AudioFormatSpec.MAX_OPUS_PAYLOAD);
+        int datagram = WireProtocol.ENCRYPTED_OVERHEAD_BYTES + AkashicVoiceChatMicFramePacket.byteSize(AudioFormatSpec.MAX_OPUS_PAYLOAD);
         check(datagram == 1143 && datagram <= 1200, "mic datagram budget=" + datagram);
     }
 
     static void v1Budget() {
-        SoundFramePacket frame = new SoundFramePacket(new UUID(1L,2L), true, 1F,2F,3F,7,payload());
+        AkashicVoiceChatSoundFramePacket frame = new AkashicVoiceChatSoundFramePacket(new UUID(1L,2L), true, 1F,2F,3F,7,payload());
         int datagram = WireProtocol.ENCRYPTED_OVERHEAD_BYTES + frame.byteSize();
         check(datagram == 1172 && datagram <= 1200, "v1 datagram budget=" + datagram);
     }
-    static SoundFrameV2Packet v2(byte[] data) {
-        return new SoundFrameV2Packet(new UUID(3L,4L), true, false, 1F,2F,3F,48F,9,data);
+    static AkashicVoiceChatSoundFrameV2Packet v2(byte[] data) {
+        return new AkashicVoiceChatSoundFrameV2Packet(new UUID(3L,4L), true, false, 1F,2F,3F,48F,9,data);
     }
 
     static void v2Budget() {
@@ -76,7 +76,7 @@ public final class MtuBudgetSmoke {
     }
 
     static void v3Exact() throws Exception {
-        SoundFrameV3Packet packet = new SoundFrameV3Packet(1L, v2(payload()));
+        AkashicVoiceChatSoundFrameV3Packet packet = new AkashicVoiceChatSoundFrameV3Packet(1L, v2(payload()));
         check(packet.byteSize() == WireProtocol.MAX_SESSION_ENCRYPTED_PLAINTEXT_BYTES,
             "v3 session plaintext is not exact budget: " + packet.byteSize());
         ByteBuffer plain = ByteBuffer.allocate(1500);
@@ -90,8 +90,8 @@ public final class MtuBudgetSmoke {
             check(pair.server.open(ByteBuffer.wrap(Arrays.copyOf(wire.array(), wire.position())), opened),
                 "max v3 did not open");
             check(opened.remaining() == 1156, "opened max v3 size changed");
-            check(opened.get() == WirePacketType.SOUND_FRAME_V3, "wrong v3 inner type");
-            check(SoundFrameV3Packet.read(opened) != null, "max v3 parser rejected legal packet");
+            check(opened.get() == AkashicVoiceChatWirePacketType.SOUND_FRAME_V3, "wrong v3 inner type");
+            check(AkashicVoiceChatSoundFrameV3Packet.read(opened) != null, "max v3 parser rejected legal packet");
         }
     }
 
@@ -99,7 +99,7 @@ public final class MtuBudgetSmoke {
         byte[] tooLarge = new byte[AudioFormatSpec.MAX_OPUS_PAYLOAD + 1];
         try { v2(tooLarge); throw new AssertionError("oversize v2 accepted"); }
         catch (IllegalArgumentException expected) { }
-        try { MicFramePacket.write(ByteBuffer.allocate(1500), 1, tooLarge, tooLarge.length);
+        try { AkashicVoiceChatMicFramePacket.write(ByteBuffer.allocate(1500), 1, tooLarge, tooLarge.length);
             throw new AssertionError("oversize mic accepted"); }
         catch (IllegalArgumentException expected) { }
     }

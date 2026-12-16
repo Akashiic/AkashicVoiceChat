@@ -1,6 +1,6 @@
-import dev.akashic.voice.voice.common.codec.AudioFormatSpec;
-import dev.akashic.voice.voice.common.codec.ConcentusOpusDecoder;
-import dev.akashic.voice.voice.common.codec.ConcentusOpusEncoder;
+import dev.akashic.voicechat.common.codec.AudioFormatSpec;
+import dev.akashic.voicechat.common.codec.ConcentusOpusDecoder;
+import dev.akashic.voicechat.common.codec.ConcentusOpusEncoder;
 
 public final class CodecSmoke {
     public static void main(String[] args) {

@@ -1,13 +1,13 @@
-package dev.akashic.voice.voice.client.playback;
+package dev.akashic.voicechat.client.playback;
 
-import dev.akashic.voice.config.AkashicVoiceConfig;
-import dev.akashic.voice.voice.client.playback.EpochClientFlowSmoke.Fixture;
-import static dev.akashic.voice.voice.client.playback.EpochClientFlowSmoke.*;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.client.playback.EpochClientFlowSmoke.Fixture;
+import static dev.akashic.voicechat.client.playback.EpochClientFlowSmoke.*;
 
 /** Compressed jitter backlog, not just queued PCM, must respect listening boundaries. */
 public final class BufferedMuteBoundarySmoke {
     public static void main(String[] args) throws Exception {
-        String previous=AkashicVoiceConfig.opusBackend();AkashicVoiceConfig.setOpusBackend("java");
+        String previous=AkashicVoiceChatConfig.opusBackend();AkashicVoiceChatConfig.setOpusBackend("java");
         int failures=0;
         try {
             for(boolean initiallyDeafened:new boolean[]{false,true}) {
@@ -21,7 +21,7 @@ public final class BufferedMuteBoundarySmoke {
                     System.out.println("PASS compressed boundary, initiallyDeafened="+initiallyDeafened);
                 }
             }
-        } finally {AkashicVoiceConfig.setOpusBackend(previous);}
+        } finally {AkashicVoiceChatConfig.setOpusBackend(previous);}
         if(failures!=0)throw new AssertionError("compressed global-mute failures="+failures);
         System.out.println("BUFFERED_MUTE_OK scenarios=2");
     }

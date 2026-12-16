@@ -7,7 +7,7 @@
 | Piece | Requirement | Seen on the engineering workstation |
 |---|---|---|
 | Gradle | Wrapper, Gradle 9.3.1 (`gradle/wrapper/gradle-wrapper.properties`) | wrapper at repo root |
-| JDK for Gradle | 21 | Temurin 21.0.11, Temurin 25.0.3 (`~/.jdks`) |
+| JDK for Gradle | 21 launcher, 25 daemon (see `gradle/gradle-daemon-jvm.properties`) | Temurin 21.0.11, Temurin 25.0.3 (`~/.jdks`) |
 | JDK for Java 8 matrix | a real JDK 8 `javac 1.8.x` (QA fails otherwise) | `C:\Program Files\Java\jdk-1.8`; earlier documents cite 8u411 — confirm before quoting |
 | Python | for `tools/qa/*.py` | not recorded |
 | Minecraft / Forge | 1.7.10 / 10.13.4.1614 | Technic *Forbidden Series* client |
@@ -23,7 +23,7 @@ The mod produces **Java 8 bytecode (class major 52)**. The Gateway needs Java 25
 
 - `verifyNativeOpusBundle` (root `build.gradle.kts`) validates the SHA-256 of the bundled native Opus artifact (`e4d67fb9…1c30`) before `shadowJar` may package it.
 - Copied trees: use `--no-configuration-cache` and prove class origin from the packaged JAR (see `AGENTS.md`, candidate-copy rule).
-- Expected output name of the Forge JAR: `akashicvoice-forge-1.7.10.jar`. The label embedded in `mcmod.info` will **differ** from the RC7 label when built here (branch and commit count differ) — see [`VERSIONING_AND_PROVENANCE.md`](VERSIONING_AND_PROVENANCE.md).
+- The Forge distribution is `build/libs/akashicvoicechat-<version>.jar`. Skip the development and source JARs. Platform outputs use `platform/<module>/build/libs/akashicvoicechat-<module>-<version>.jar`. The label embedded in `mcmod.info` will **differ** from the RC7 label when built here (branch and commit count differ) — see [`VERSIONING_AND_PROVENANCE.md`](VERSIONING_AND_PROVENANCE.md).
 
 ## 3. QA assets in this repository
 

@@ -2,10 +2,10 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.UUID;
 
-import dev.akashic.voice.voice.common.HandshakePackets;
-import dev.akashic.voice.voice.common.WireProtocol;
-import dev.akashic.voice.voice.common.crypto.HandshakeProof;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.AkashicVoiceChatHandshakePackets;
+import dev.akashic.voicechat.common.WireProtocol;
+import dev.akashic.voicechat.common.crypto.HandshakeProof;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 public final class HandshakeProtocolSmoke {
     private static void require(boolean value, String message) {
@@ -21,45 +21,45 @@ public final class HandshakeProtocolSmoke {
         for (int i = 0; i < serverNonce.length; i++) serverNonce[i] = (byte) (0x40 + i);
         for (int i = 0; i < proof.length; i++) proof[i] = (byte) (0x70 + i);
 
-        ByteBuffer hello = ByteBuffer.allocate(HandshakePackets.HELLO_BYTES);
-        HandshakePackets.writeHello(hello, id, clientNonce);
+        ByteBuffer hello = ByteBuffer.allocate(AkashicVoiceChatHandshakePackets.HELLO_BYTES);
+        AkashicVoiceChatHandshakePackets.writeHello(hello, id, clientNonce);
         hello.flip();
-        HandshakePackets.Hello parsedHello = HandshakePackets.readHello(hello);
+        AkashicVoiceChatHandshakePackets.Hello parsedHello = AkashicVoiceChatHandshakePackets.readHello(hello);
         require(parsedHello != null, "hello parse");
         require(id.equals(parsedHello.playerId), "hello player id");
         require(Arrays.equals(clientNonce, parsedHello.clientNonce), "hello nonce");
 
-        ByteBuffer challenge = ByteBuffer.allocate(HandshakePackets.CHALLENGE_BYTES);
-        HandshakePackets.writeChallenge(challenge, serverNonce, proof);
+        ByteBuffer challenge = ByteBuffer.allocate(AkashicVoiceChatHandshakePackets.CHALLENGE_BYTES);
+        AkashicVoiceChatHandshakePackets.writeChallenge(challenge, serverNonce, proof);
         challenge.flip();
-        HandshakePackets.Challenge parsedChallenge = HandshakePackets.readChallenge(challenge);
+        AkashicVoiceChatHandshakePackets.Challenge parsedChallenge = AkashicVoiceChatHandshakePackets.readChallenge(challenge);
         require(parsedChallenge != null, "challenge parse");
         require(Arrays.equals(serverNonce, parsedChallenge.serverNonce), "challenge nonce");
         require(Arrays.equals(proof, parsedChallenge.serverProof), "challenge proof");
 
-        ByteBuffer response = ByteBuffer.allocate(HandshakePackets.AUTH_RESPONSE_BYTES);
-        HandshakePackets.writeAuthResponse(response, proof);
+        ByteBuffer response = ByteBuffer.allocate(AkashicVoiceChatHandshakePackets.AUTH_RESPONSE_BYTES);
+        AkashicVoiceChatHandshakePackets.writeAuthResponse(response, proof);
         response.flip();
-        HandshakePackets.AuthResponse parsedResponse = HandshakePackets.readAuthResponse(response);
+        AkashicVoiceChatHandshakePackets.AuthResponse parsedResponse = AkashicVoiceChatHandshakePackets.readAuthResponse(response);
         require(parsedResponse != null, "auth response parse");
         require(Arrays.equals(proof, parsedResponse.clientProof), "auth response proof");
 
-        ByteBuffer trailing = ByteBuffer.allocate(HandshakePackets.HELLO_BYTES + 1);
-        HandshakePackets.writeHello(trailing, id, clientNonce);
+        ByteBuffer trailing = ByteBuffer.allocate(AkashicVoiceChatHandshakePackets.HELLO_BYTES + 1);
+        AkashicVoiceChatHandshakePackets.writeHello(trailing, id, clientNonce);
         trailing.put((byte) 0).flip();
-        require(HandshakePackets.readHello(trailing) == null, "trailing hello accepted");
+        require(AkashicVoiceChatHandshakePackets.readHello(trailing) == null, "trailing hello accepted");
 
-        byte[] validHello = new byte[HandshakePackets.HELLO_BYTES];
+        byte[] validHello = new byte[AkashicVoiceChatHandshakePackets.HELLO_BYTES];
         ByteBuffer validHelloBuf = ByteBuffer.wrap(validHello);
-        HandshakePackets.writeHello(validHelloBuf, id, clientNonce);
+        AkashicVoiceChatHandshakePackets.writeHello(validHelloBuf, id, clientNonce);
 
         byte[] badMagic = Arrays.copyOf(validHello, validHello.length);
         badMagic[0] ^= 1;
-        require(HandshakePackets.readHello(ByteBuffer.wrap(badMagic)) == null, "bad magic accepted");
+        require(AkashicVoiceChatHandshakePackets.readHello(ByteBuffer.wrap(badMagic)) == null, "bad magic accepted");
 
         byte[] badVersion = Arrays.copyOf(validHello, validHello.length);
         badVersion[2] = (byte) (WireProtocol.VERSION + 1);
-        require(HandshakePackets.readHello(ByteBuffer.wrap(badVersion)) == null, "bad version accepted");
+        require(AkashicVoiceChatHandshakePackets.readHello(ByteBuffer.wrap(badVersion)) == null, "bad version accepted");
 
         byte[] badType = Arrays.copyOf(validHello, validHello.length);
         badType[3] = 99;

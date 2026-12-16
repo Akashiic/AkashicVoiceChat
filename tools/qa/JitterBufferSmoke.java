@@ -1,5 +1,5 @@
-import dev.akashic.voice.voice.client.jitter.OpusJitterBuffer;
-import dev.akashic.voice.voice.client.jitter.OpusJitterBuffer.ReadyKind;
+import dev.akashic.voicechat.client.jitter.OpusJitterBuffer;
+import dev.akashic.voicechat.client.jitter.OpusJitterBuffer.ReadyKind;
 
 public final class JitterBufferSmoke {
     private static final byte[] P = {1, 2, 3};

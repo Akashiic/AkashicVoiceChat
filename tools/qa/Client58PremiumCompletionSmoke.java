@@ -1,9 +1,9 @@
-package dev.akashic.voice.voice.client.playback;
+package dev.akashic.voicechat.client.playback;
 
-import dev.akashic.voice.voice.client.MicGate;
-import dev.akashic.voice.voice.client.acoustics.AcousticProfile;
-import dev.akashic.voice.voice.client.acoustics.AcousticProfileTracker;
-import dev.akashic.voice.voice.client.acoustics.AcousticRoutingPolicy;
+import dev.akashic.voicechat.client.MicGate;
+import dev.akashic.voicechat.client.acoustics.AcousticProfile;
+import dev.akashic.voicechat.client.acoustics.AcousticProfileTracker;
+import dev.akashic.voicechat.client.acoustics.AcousticRoutingPolicy;
 
 public final class Client58PremiumCompletionSmoke {
 

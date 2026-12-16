@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.client.playback;
+package dev.akashic.voicechat.client.playback;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -6,7 +6,7 @@ import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
-import dev.akashic.voice.voice.client.VoiceClient;
+import dev.akashic.voicechat.client.VoiceClient;
 
 /** Runs production queue/reset logic without starting OpenAL or microphone hardware. */
 public final class EpochBoundarySmoke {

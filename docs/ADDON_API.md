@@ -1,25 +1,25 @@
-# Akashic Voice Addon API v1
+# AkashicVoiceChat Addon API v1
 
 The server-side addon API is intentionally low frequency. It exposes authenticated session snapshots,
 Gateway moderation state, session lifecycle events and moderation-change events. It does **not** expose
 bootstrap secrets, sockets, transport crypto, raw Opus buffers or per-frame callbacks.
 
-Artifact: `dev.akashic.voice:addon-api:0.1.0-SNAPSHOT` from `platform/addon-api`.
-Current host: Akashic Voice Gateway on Velocity 4.0.0.
-API version: `AkashicVoiceApi.API_VERSION == 1`.
+Artifact: `dev.akashic.voicechat:addon-api:0.1.0-SNAPSHOT` from `platform/addon-api`.
+Current host: AkashicVoiceChat Gateway on Velocity 4.0.0.
+API version: `AkashicVoiceChatApi.API_VERSION == 1`.
 
-An addon should declare a required Velocity dependency on plugin id `akashicvoicegateway`, compile against
+An addon should declare a required Velocity dependency on plugin id `akashicvoicechatgateway`, compile against
 the addon-api artifact without shading/relocating its API package, and discover the loaded plugin instance:
 
 ```java
 PluginContainer container = proxy.getPluginManager()
-    .getPlugin(AkashicVoiceApiDiscovery.GATEWAY_PLUGIN_ID)
+    .getPlugin(AkashicVoiceChatApiDiscovery.GATEWAY_PLUGIN_ID)
     .orElseThrow();
 Object gateway = container.getInstance().orElseThrow();
-AkashicVoiceApi voice = AkashicVoiceApiDiscovery.requireFromPluginInstance(gateway);
+AkashicVoiceChatApi voice = AkashicVoiceChatApiDiscovery.requireFromPluginInstance(gateway);
 ```
 
-`@Dependency(id = "akashicvoicegateway")` establishes load ordering on Velocity.
+`@Dependency(id = "akashicvoicechatgateway")` establishes load ordering on Velocity.
 Velocity 4.0.0's current plugin loader resolves missing classes from other loaded plugin classloaders; addons
 must therefore keep addon-api compile-only and revalidate this integration if the proxy version is changed.
 

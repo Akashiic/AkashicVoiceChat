@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.server;
+package dev.akashic.voicechat.server;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -9,13 +9,13 @@ import java.util.Arrays;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
-import dev.akashic.voice.voice.common.AuthAckPacket;
-import dev.akashic.voice.voice.common.HandshakePackets;
-import dev.akashic.voice.voice.common.MicFramePacket;
-import dev.akashic.voice.voice.common.WirePacketType;
-import dev.akashic.voice.voice.common.crypto.HandshakeProof;
-import dev.akashic.voice.voice.common.crypto.SessionCrypto;
-import dev.akashic.voice.voice.common.crypto.SessionKeys;
+import dev.akashic.voicechat.common.AkashicVoiceChatAuthAckPacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatHandshakePackets;
+import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
+import dev.akashic.voicechat.common.crypto.HandshakeProof;
+import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.crypto.SessionKeys;
 
 /** Real VoiceServer + loopback UDP/crypto. No Minecraft client, audio device or per-frame logging. */
 public final class VoiceServerMetricsIntegrationSmoke {
@@ -47,8 +47,8 @@ public final class VoiceServerMetricsIntegrationSmoke {
             PlayerStateRegistry.update(player, 0, 0.0, 64.0, 0.0);
             byte[] clientNonce = new byte[SessionKeys.HANDSHAKE_NONCE_BYTES];
             for (int i = 0; i < clientNonce.length; i++) clientNonce[i] = (byte) (i + 10);
-            ByteBuffer hello = ByteBuffer.allocate(HandshakePackets.HELLO_BYTES);
-            HandshakePackets.writeHello(hello, player, clientNonce);
+            ByteBuffer hello = ByteBuffer.allocate(AkashicVoiceChatHandshakePackets.HELLO_BYTES);
+            AkashicVoiceChatHandshakePackets.writeHello(hello, player, clientNonce);
             long rejectedBeforeMalformedHello = server.metricsSnapshot().handshakeRejected();
             send(client, ByteBuffer.wrap(Arrays.copyOf(hello.array(), hello.position() - 1)));
             waitFor(() -> server.metricsSnapshot().handshakeRejected() == rejectedBeforeMalformedHello + 1,
@@ -56,7 +56,7 @@ public final class VoiceServerMetricsIntegrationSmoke {
             send(client, hello);
 
             ByteBuffer challengeWire = receive(client);
-            HandshakePackets.Challenge challenge = HandshakePackets.readChallenge(challengeWire);
+            AkashicVoiceChatHandshakePackets.Challenge challenge = AkashicVoiceChatHandshakePackets.readChallenge(challengeWire);
             check(challenge != null, "server challenge missing");
             SessionKeys clientKeys = SessionKeys.derive(secret, clientNonce, challenge.serverNonce);
             check(HandshakeProof.verifyServer(clientKeys, player, clientNonce, challenge.serverNonce,
@@ -65,8 +65,8 @@ public final class VoiceServerMetricsIntegrationSmoke {
             clientCrypto = SessionCrypto.forClient(clientKeys);
             clientKeys.close();
 
-            ByteBuffer response = ByteBuffer.allocate(HandshakePackets.AUTH_RESPONSE_BYTES);
-            HandshakePackets.writeAuthResponse(response, proof);
+            ByteBuffer response = ByteBuffer.allocate(AkashicVoiceChatHandshakePackets.AUTH_RESPONSE_BYTES);
+            AkashicVoiceChatHandshakePackets.writeAuthResponse(response, proof);
             long rejectedBeforeMalformedAuth = server.metricsSnapshot().handshakeRejected();
             send(client, ByteBuffer.wrap(Arrays.copyOf(response.array(), response.position() - 1)));
             waitFor(() -> server.metricsSnapshot().handshakeRejected() == rejectedBeforeMalformedAuth + 1,
@@ -76,9 +76,9 @@ public final class VoiceServerMetricsIntegrationSmoke {
             ByteBuffer authWire = receive(client);
             ByteBuffer authPlain = ByteBuffer.allocate(256);
             check(clientCrypto.open(authWire, authPlain), "auth ACK encryption invalid");
-            check(authPlain.get() == WirePacketType.AUTH_ACK, "wrong auth inner type");
-            AuthAckPacket ack = AuthAckPacket.read(authPlain);
-            check(ack != null && ack.status == AuthAckPacket.STATUS_OK, "auth not accepted");
+            check(authPlain.get() == AkashicVoiceChatWirePacketType.AUTH_ACK, "wrong auth inner type");
+            AkashicVoiceChatAuthAckPacket ack = AkashicVoiceChatAuthAckPacket.read(authPlain);
+            check(ack != null && ack.status == AkashicVoiceChatAuthAckPacket.STATUS_OK, "auth not accepted");
             waitFor(() -> server.metricsSnapshot().activeSessions() == 1, "active session not reflected");
             VoiceServerMetricsSnapshot authenticated = server.metricsSnapshot();
             check(authenticated.sessionsOpened() == 1 && authenticated.datagramsSent() >= 2,
@@ -86,7 +86,7 @@ public final class VoiceServerMetricsIntegrationSmoke {
 
             byte[] opus = new byte[] {10, 20, 30, 40};
             ByteBuffer micPlain = ByteBuffer.allocate(128);
-            MicFramePacket.write(micPlain, 7, opus, opus.length);
+            AkashicVoiceChatMicFramePacket.write(micPlain, 7, opus, opus.length);
             ByteBuffer micWire = ByteBuffer.allocate(512);
             check(clientCrypto.seal(micPlain, micWire), "client mic seal failed");
             byte[] sealedMic = Arrays.copyOf(micWire.array(), micWire.position());
@@ -107,13 +107,13 @@ public final class VoiceServerMetricsIntegrationSmoke {
                 "orphan AUTH response not counted");
 
             UUID unknown = new UUID(1234L, 5678L);
-            ByteBuffer unknownHello = ByteBuffer.allocate(HandshakePackets.HELLO_BYTES);
-            HandshakePackets.writeHello(unknownHello, unknown, new byte[SessionKeys.HANDSHAKE_NONCE_BYTES]);
+            ByteBuffer unknownHello = ByteBuffer.allocate(AkashicVoiceChatHandshakePackets.HELLO_BYTES);
+            AkashicVoiceChatHandshakePackets.writeHello(unknownHello, unknown, new byte[SessionKeys.HANDSHAKE_NONCE_BYTES]);
             send(client, unknownHello);
             waitFor(() -> server.metricsSnapshot().handshakeRejected() >= 1, "unknown bootstrap not counted");
 
             ByteBuffer disconnectPlain = ByteBuffer.allocate(8);
-            disconnectPlain.put(WirePacketType.DISCONNECT);
+            disconnectPlain.put(AkashicVoiceChatWirePacketType.DISCONNECT);
             ByteBuffer disconnectWire = ByteBuffer.allocate(128);
             check(clientCrypto.seal(disconnectPlain, disconnectWire), "disconnect seal failed");
             send(client, disconnectWire);
@@ -157,7 +157,7 @@ public final class VoiceServerMetricsIntegrationSmoke {
                 "sendEncrypted", VoiceConnection.class, ByteBuffer.class);
             sendEncrypted.setAccessible(true);
             ByteBuffer deadPlain = ByteBuffer.allocate(8);
-            deadPlain.put(WirePacketType.KEEPALIVE);
+            deadPlain.put(AkashicVoiceChatWirePacketType.KEEPALIVE);
             Object encryptedSent = sendEncrypted.invoke(server, deadConnection, deadPlain);
             check(Boolean.FALSE.equals(encryptedSent), "encrypted send hid closed socket failure");
             deadConnection.close();

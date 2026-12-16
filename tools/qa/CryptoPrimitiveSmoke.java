@@ -14,7 +14,7 @@ public final class CryptoPrimitiveSmoke {
         byte[] key = new byte[16];
         byte[] iv = new byte[12];
         byte[] aad = new byte[] {0x41, 0x56, 1, 4};
-        byte[] plain = "akashic-voice-java8".getBytes("UTF-8");
+        byte[] plain = "akashicvoicechat-java8".getBytes("UTF-8");
         random.nextBytes(key);
         random.nextBytes(iv);
 

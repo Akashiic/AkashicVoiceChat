@@ -1,4 +1,4 @@
-package dev.akashic.voice.voice.client.audio.capture;
+package dev.akashic.voicechat.client.audio.capture;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -9,9 +9,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import dev.akashic.voice.voice.client.MicCapture;
-import dev.akashic.voice.voice.client.MicGate;
-import dev.akashic.voice.voice.common.codec.OpusEncoder;
+import dev.akashic.voicechat.client.MicCapture;
+import dev.akashic.voicechat.client.MicGate;
+import dev.akashic.voicechat.common.codec.OpusEncoder;
 
 /** Runs the actual capture worker with fake hardware, never a physical microphone. */
 public final class MicCaptureSessionSmoke {
@@ -137,7 +137,7 @@ public final class MicCaptureSessionSmoke {
                 } catch (Throwable error) {
                     failure.set(error);
                 }
-            }, "AkashicVoice-QA-Capture");
+            }, "AkashicVoiceChat-QA-Capture");
             worker.setDaemon(true);
             Field active = MicCapture.class.getDeclaredField("session");
             active.setAccessible(true);
