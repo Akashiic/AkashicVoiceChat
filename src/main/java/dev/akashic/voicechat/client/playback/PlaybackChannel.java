@@ -72,6 +72,15 @@ public final class PlaybackChannel implements AudioPlayback.Channel {
     }
 
     private static VoiceGain.Backend detectGainBackend() {
+        try {
+            return probeGainBackend();
+        } catch (OutOfMemoryError failure) {
+            OpenAlOutputHealth.checkStackFailure(failure);
+            return VoiceGain.Backend.PCM16_FALLBACK;
+        }
+    }
+
+    private static VoiceGain.Backend probeGainBackend() {
         if (AL10.alIsExtensionPresent("AL_SOFT_gain_clamp_ex")) {
             float limit = AL10.alGetFloat(VoiceGain.GAIN_LIMIT_SOFT);
             if (Float.isFinite(limit) && limit >= VoiceGain.MAX_GAIN) return VoiceGain.Backend.EXTENDED_SOURCE;

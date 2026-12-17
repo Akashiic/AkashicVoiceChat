@@ -28,45 +28,70 @@ final class OpenAlOutputHealth {
     private String expectedDefaultDevice;
     private String boundDevice;
 
-    private OpenAlOutputHealth(String expectedDefaultDevice, String boundDevice) {
-        this.expectedDefaultDevice = expectedDefaultDevice;
-        this.boundDevice = boundDevice;
+    private final boolean enumerateAll;
+    private final int connectedEnum;
+    private String pendingDefault;
+    private long nextEnumeration;
+
+    private OpenAlOutputHealth(ALCdevice device) {
+        boolean all = false;
+        int connected = 0;
+        try {
+            if (device != null) {
+                if (ALC10.alcIsExtensionPresent(device, "ALC_EXT_disconnect")) {
+                    connected = ALC10.alcGetEnumValue(device, "ALC_CONNECTED");
+                    if (connected == 0) connected = 0x0313;
+                }
+                all = ALC10.alcIsExtensionPresent(device, "ALC_ENUMERATE_ALL_EXT");
+            }
+        } catch (OutOfMemoryError exhausted) {
+            checkStackFailure(exhausted);
+        } catch (RuntimeException | LinkageError unavailable) {
+            // Optional probes can be missing on older bindings.
+        }
+        enumerateAll = all;
+        connectedEnum = connected;
+        boundDevice = deviceName(device);
+        expectedDefaultDevice = defaultDeviceName();
+    }
+
+    // LWJGL 3 reports exhaustion of its thread-local native scratch stack as an OOME.
+    static void checkStackFailure(OutOfMemoryError failure) {
+        if (!"Out of stack space.".equals(failure.getMessage())) throw failure;
+        for (StackTraceElement frame : failure.getStackTrace()) {
+            if ("org.lwjgl.system.MemoryStack".equals(frame.getClassName())) return;
+        }
+        throw failure;
     }
 
     static OpenAlOutputHealth capture() {
-        ALCdevice device = currentDevice();
-        return new OpenAlOutputHealth(defaultDeviceName(), deviceName(device));
+        return new OpenAlOutputHealth(currentDevice());
     }
 
     Status poll(boolean followSystemDefault) {
-        if (!AL.isCreated()) return Status.UNAVAILABLE;
-        ALCdevice device;
-        try {
-            device = AL.getDevice();
-        } catch (RuntimeException | LinkageError failure) {
-            return Status.UNAVAILABLE;
-        }
+        ALCdevice device = currentDevice();
         if (device == null) return Status.UNAVAILABLE;
         ConnectionState connection = connectionState(device);
         if (connection == ConnectionState.DISCONNECTED) return Status.DISCONNECTED;
         if (connection == ConnectionState.UNKNOWN) return Status.UNAVAILABLE;
 
+        long now = System.nanoTime();
+        if (!followSystemDefault || (nextEnumeration != 0 && now - nextEnumeration < 0)) return Status.HEALTHY;
+        nextEnumeration = now + 2_000_000_000L;
         boundDevice = deviceName(device);
-        if (followSystemDefault) {
-            String currentDefault = defaultDeviceName();
-            Status decision = decide(expectedDefaultDevice, currentDefault, boundDevice, true);
-            if (decision == Status.HEALTHY && meaningful(currentDefault)
-                && !same(expectedDefaultDevice, currentDefault)
-                && same(boundDevice, currentDefault)) {
-                expectedDefaultDevice = currentDefault;
-            }
-            return decision;
+        String current = defaultDeviceName();
+        if (decide(expectedDefaultDevice, current, boundDevice, true) == Status.DEFAULT_CHANGED) {
+            if (same(current, pendingDefault)) return Status.DEFAULT_CHANGED;
+            pendingDefault = current;
+        } else {
+            pendingDefault = null;
+            if (meaningful(current)) expectedDefaultDevice = current;
         }
         return Status.HEALTHY;
     }
 
-    void rebaselineDefaultDevice() {
-        expectedDefaultDevice = defaultDeviceName();
+    String outputName() {
+        return meaningful(boundDevice) ? boundDevice : expectedDefaultDevice;
     }
 
     String expectedDefaultDevice() {
@@ -75,12 +100,13 @@ final class OpenAlOutputHealth {
 
     private ConnectionState connectionState(ALCdevice device) {
         try {
-            if (!ALC10.alcIsExtensionPresent(device, "ALC_EXT_disconnect")) return ConnectionState.CONNECTED;
-            int connectedEnum = ALC10.alcGetEnumValue(device, "ALC_CONNECTED");
-            if (connectedEnum == 0) connectedEnum = 0x0313;
+            if (connectedEnum == 0) return ConnectionState.CONNECTED;
             intScratch.clear();
+            intScratch.put(0, -1);
             ALC10.alcGetInteger(device, connectedEnum, intScratch);
-            return intScratch.get(0) == ALC10.ALC_FALSE ? ConnectionState.DISCONNECTED : ConnectionState.CONNECTED;
+            int value = intScratch.get(0);
+            if (value == ALC10.ALC_FALSE) return ConnectionState.DISCONNECTED;
+            return value == ALC10.ALC_TRUE ? ConnectionState.CONNECTED : ConnectionState.UNKNOWN;
         } catch (RuntimeException | LinkageError failure) {
             return ConnectionState.UNKNOWN;
         }
@@ -106,31 +132,36 @@ final class OpenAlOutputHealth {
 
     private static ALCdevice currentDevice() {
         try {
-            if (!AL.isCreated()) return null;
-            ALCdevice device = AL.getDevice();
-            if (device != null) return device;
-            return ALC10.alcGetContextsDevice(ALC10.alcGetCurrentContext());
+            return AL.isCreated() ? AL.getDevice() : null;
         } catch (RuntimeException | LinkageError failure) {
             return null;
         }
     }
 
-    private static String deviceName(ALCdevice device) {
+    private String deviceName(ALCdevice device) {
         if (device == null) return null;
         try {
-            return normalize(ALC10.alcGetString(device, ALC10.ALC_DEVICE_SPECIFIER));
+            return normalize(
+                ALC10
+                    .alcGetString(device, enumerateAll ? ALC11.ALC_ALL_DEVICES_SPECIFIER : ALC10.ALC_DEVICE_SPECIFIER));
+        } catch (OutOfMemoryError failure) {
+            checkStackFailure(failure);
+            return null;
         } catch (RuntimeException | LinkageError failure) {
             return null;
         }
     }
 
-    static String defaultDeviceName() {
+    private String defaultDeviceName() {
         try {
             if (!AL.isCreated()) return null;
-            ALCdevice device = AL.getDevice();
-            boolean enumerateAll = device != null && ALC10.alcIsExtensionPresent(device, "ALC_ENUMERATE_ALL_EXT");
+            // OpenAL Soft 1.15 caches Windows endpoints until an explicit enumeration.
+            if (enumerateAll) ALC10.alcGetString(null, ALC11.ALC_ALL_DEVICES_SPECIFIER);
             int token = enumerateAll ? ALC11.ALC_DEFAULT_ALL_DEVICES_SPECIFIER : ALC10.ALC_DEFAULT_DEVICE_SPECIFIER;
             return normalize(ALC10.alcGetString(null, token));
+        } catch (OutOfMemoryError failure) {
+            checkStackFailure(failure);
+            return null;
         } catch (RuntimeException | LinkageError failure) {
             return null;
         }
@@ -138,7 +169,8 @@ final class OpenAlOutputHealth {
 
     private static String normalize(String value) {
         if (value == null) return null;
-        String trimmed = value.trim();
+        int end = value.indexOf('\0');
+        String trimmed = (end < 0 ? value : value.substring(0, end)).trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
 }

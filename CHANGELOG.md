@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 ## [Unreleased]
 
 ### Changed
+- Jade now covers all ten voice submenus. Brisa and Gelo icons scale up to 128 × 128 pixels per icon. Push-to-talk defaults to X and preserves saved bindings.
+- Voice playback follows the optional AkashicMixer voice channel and coordinates OpenAL recovery during device changes. Physical headset testing remains pending. See [audio recovery](docs/AUDIO_RECOVERY.md).
 - AkashicVoiceChat now uses `dev.akashic.voicechat`, branded packets and JARs, new plugin IDs, and a shared channel and authentication namespace. Follow the [migration guide](docs/MIGRATION.md) for the coordinated upgrade.
 
 ### Added

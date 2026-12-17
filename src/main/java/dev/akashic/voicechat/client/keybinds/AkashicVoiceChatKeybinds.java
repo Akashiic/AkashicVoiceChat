@@ -10,7 +10,7 @@ public final class AkashicVoiceChatKeybinds {
 
     public static final String CATEGORY = "key.akashicvoicechat.category";
 
-    public static final KeyBinding PTT = new KeyBinding("key.akashicvoicechat.ptt", Keyboard.KEY_V, CATEGORY);
+    public static final KeyBinding PTT = new KeyBinding("key.akashicvoicechat.ptt", Keyboard.KEY_X, CATEGORY);
     public static final KeyBinding MUTE_TOGGLE = new KeyBinding("key.akashicvoicechat.mute", Keyboard.KEY_N, CATEGORY);
     public static final KeyBinding OPEN_SETTINGS = new KeyBinding(
         "key.akashicvoicechat.openSettings",

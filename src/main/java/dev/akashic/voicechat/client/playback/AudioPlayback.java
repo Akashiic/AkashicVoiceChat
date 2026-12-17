@@ -10,12 +10,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.lwjgl.BufferUtils;
-import org.lwjgl.openal.AL;
 import org.lwjgl.openal.AL10;
+import org.lwjgl.openal.ALCcontext;
 
 import dev.akashic.voicechat.AkashicVoiceChat;
+import dev.akashic.voicechat.client.MicGate;
 import dev.akashic.voicechat.client.acoustics.AcousticProfile;
 import dev.akashic.voicechat.client.acoustics.AcousticRoutingPolicy;
+import dev.akashic.voicechat.client.audio.OpenAlAccess;
 import dev.akashic.voicechat.common.StreamEpochTracker;
 
 public final class AudioPlayback {
@@ -95,7 +97,13 @@ public final class AudioPlayback {
     private OpenAlOutputHealth outputHealth;
     private long nextOutputHealthPollNanos;
     private int outputUnavailablePolls;
-    private volatile boolean weCreatedAl;
+    private boolean measureLevels;
+    private float audibleLevel;
+    private volatile boolean mixerFollowsDefault;
+    private volatile ALCcontext boundContext;
+    private ALCcontext settlingContext;
+    private OpenAlOutputHealth settlingHealth;
+    private long nextProbe;
     private volatile boolean outputQuiesced;
     private volatile String outputRecoveryReason = "";
     private volatile String outputDeviceName = "";
@@ -179,8 +187,27 @@ public final class AudioPlayback {
         if (profile != null) this.acousticProfile = profile;
     }
 
+    /** Client tick consumes only an aggregate amplitude. No PCM or speaker identity leaves voice. */
+    public float takeAudibleLevel() {
+        synchronized (OpenAlAccess.LOCK) {
+            measureLevels = true;
+            float level = audibleLevel;
+            audibleLevel = 0F;
+            return level;
+        }
+    }
+
+    public void setMixerFollowsDefault(boolean value) {
+        mixerFollowsDefault = value;
+    }
+
     public boolean claimSharedOutputReload() {
-        return outputQuiesced && !weCreatedAl && outputRecovery.claimSharedReload();
+        return outputQuiesced && outputRecovery.claimSharedReload();
+    }
+
+    public boolean contextReplaced() {
+        ALCcontext current = OpenAlAccess.context();
+        return current != null && current != boundContext;
     }
 
     public void sharedOutputReloadIssued() {
@@ -306,7 +333,7 @@ public final class AudioPlayback {
         frame.prepare(senderId, sourceIsSpatial, x, y, z, sourceMaxDistance, whispering);
         frame.streamEpoch = streamEpoch;
         synchronized (streamEpochs) {
-            if (!running) {
+            if (!running || outputRecovery.recovering()) {
                 releaseFrame(frame);
                 return false;
             }
@@ -566,58 +593,85 @@ public final class AudioPlayback {
 
     private void loop() {
         try {
-            initOpenAl();
-        } catch (Throwable t) {
-            AkashicVoiceChat.LOG.error("OpenAL init failed; voice playback disabled", t);
-            running = false;
-            return;
-        }
-
-        try {
             while (running) {
-                if (serviceOutputRecovery()) {
-                    Thread.sleep(10L);
-                    continue;
-                }
-                pollOutputHealth();
-                if (outputRecovery.recovering()) continue;
-                reconcileListeningState();
-                Runnable task;
-                int taskBudget = MAX_PENDING_TASKS;
-                while (taskBudget-- > 0 && (task = tasks.poll()) != null) {
-                    runTask(task);
-                }
-                // A continuously replenished task queue must not starve voice state or PCM.
-                reconcileListeningState();
-                reconcileOutputControls();
-                reconcileRetiredChannels();
                 PlaybackFrame frame = pendingFrames.poll(10, TimeUnit.MILLISECONDS);
-                if (frame == null) continue;
                 try {
-                    processFrame(frame);
-                } catch (Throwable t) {
-                    AkashicVoiceChat.LOG.warn("Audio frame failed", t);
+                    while (running) {
+                        synchronized (OpenAlAccess.LOCK) {
+                            if (!OpenAlAccess.paused()) {
+                                runCycle(frame);
+                                break;
+                            }
+                        }
+                        Thread.sleep(1L);
+                    }
                 } finally {
-                    releaseFrame(frame);
+                    if (frame != null) releaseFrame(frame);
                 }
             }
         } catch (InterruptedException ignored) {
-            // shutting down
+            Thread.currentThread()
+                .interrupt();
         } finally {
-            shutdownOpenAl();
+            OpenAlAccess.cleanup(this::shutdownOpenAl);
+        }
+    }
+
+    private void runCycle(PlaybackFrame frame) {
+        try {
+            audioCycle(frame);
+        } catch (RuntimeException | LinkageError failure) {
+            if (!outputRecovery.recovering()) {
+                AkashicVoiceChat.LOG.warn("Voice output interrupted, waiting for OpenAL", failure);
+                beginOutputRecovery("UNAVAILABLE", System.nanoTime());
+            }
+        }
+    }
+
+    private void audioCycle(PlaybackFrame frame) {
+        if (serviceOutputRecovery()) return;
+        ALCcontext current = OpenAlAccess.context();
+        if (current == null) {
+            long now = System.nanoTime();
+            if (nextOutputHealthPollNanos != 0 && now - nextOutputHealthPollNanos < 0) return;
+            nextOutputHealthPollNanos = now + OUTPUT_HEALTH_POLL_NANOS;
+            if (++outputUnavailablePolls >= OUTPUT_UNAVAILABLE_CONFIRMATIONS) beginOutputRecovery("UNAVAILABLE", now);
+            return;
+        }
+        if (boundContext != null && current != boundContext) {
+            beginOutputRecovery("CONTEXT_CHANGED", System.nanoTime());
+            return;
+        }
+        if (outputHealth == null) bindOutput(current, OpenAlOutputHealth.capture());
+        pollOutputHealth();
+        if (outputRecovery.recovering() || outputUnavailablePolls > 0) return;
+        reconcileListeningState();
+        Runnable task;
+        int taskBudget = MAX_PENDING_TASKS;
+        while (taskBudget-- > 0 && (task = tasks.poll()) != null) runTask(task);
+        reconcileListeningState();
+        reconcileOutputControls();
+        reconcileRetiredChannels();
+        if (frame != null) {
+            try {
+                processFrame(frame);
+            } catch (RuntimeException failure) {
+                closeChannel(frame.senderId);
+                AkashicVoiceChat.LOG.warn("Audio frame failed", failure);
+            }
         }
     }
 
     private void pollOutputHealth() {
         long now = System.nanoTime();
-        if (now < nextOutputHealthPollNanos) return;
+        if (now - nextOutputHealthPollNanos < 0) return;
         nextOutputHealthPollNanos = now + OUTPUT_HEALTH_POLL_NANOS;
         OpenAlOutputHealth health = outputHealth;
         if (health == null) return;
-        OpenAlOutputHealth.Status status = health.poll(true);
+        OpenAlOutputHealth.Status status = health.poll(!mixerFollowsDefault);
         if (status == OpenAlOutputHealth.Status.HEALTHY) {
             outputUnavailablePolls = 0;
-            outputDeviceName = safeDeviceName(health.expectedDefaultDevice());
+            outputDeviceName = safeDeviceName(health.outputName());
             return;
         }
         if (status == OpenAlOutputHealth.Status.UNAVAILABLE
@@ -627,49 +681,48 @@ public final class AudioPlayback {
     }
 
     private void beginOutputRecovery(String reason, long now) {
-        if (!outputRecovery.request(weCreatedAl, now)) return;
-        outputQuiesced = false;
+        if (!outputRecovery.request(now)) return;
         outputRecoveryReason = reason;
         outputRecoveries.incrementAndGet();
-        quiesceVoiceOutput();
+        synchronized (streamEpochs) {
+            synchronized (listeningStateLock) {
+                listeningState = new ListeningState(listeningState.deafened);
+            }
+            quiesceVoiceOutput();
+        }
         outputQuiesced = true;
-        AkashicVoiceChat.LOG.warn("Voice output recovery requested: {} (ownsOpenAL={})", reason, weCreatedAl);
+        settlingContext = null;
+        settlingHealth = null;
+        nextProbe = now;
+        AkashicVoiceChat.LOG.warn("Voice output recovery requested: {}", reason);
     }
 
     private boolean serviceOutputRecovery() {
         if (!outputRecovery.recovering()) return false;
         long now = System.nanoTime();
-        if (weCreatedAl && outputRecovery.ownedRestartDue(now)) {
-            try {
-                if (AL.isCreated()) AL.destroy();
-                AL.create();
-                initOpenAlBindings();
-                outputHealth = OpenAlOutputHealth.capture();
-                outputDeviceName = safeDeviceName(outputHealth.expectedDefaultDevice());
-                outputRecovery.complete();
-                outputQuiesced = false;
-                outputUnavailablePolls = 0;
-                AkashicVoiceChat.LOG.info("Voice-owned OpenAL output recovered");
-            } catch (Throwable failure) {
-                outputRecovery.ownedRestartFailed(now);
-                AkashicVoiceChat.LOG.warn("Voice-owned OpenAL recovery failed; retrying", failure);
+        if (outputRecovery.shouldProbeContext(now) && now - nextProbe >= 0) {
+            nextProbe = now + OUTPUT_HEALTH_POLL_NANOS;
+            ALCcontext current = OpenAlAccess.context();
+            if (current != settlingContext) {
+                settlingContext = current;
+                settlingHealth = null;
+                return true;
             }
-            return true;
-        }
-        if (!weCreatedAl && outputRecovery.shouldProbeContext(now) && AL.isCreated()) {
-            OpenAlOutputHealth candidate = OpenAlOutputHealth.capture();
-            if (candidate.poll(true) == OpenAlOutputHealth.Status.HEALTHY) {
-                try {
-                    initOpenAlBindings();
-                    outputHealth = candidate;
-                    outputDeviceName = safeDeviceName(candidate.expectedDefaultDevice());
-                    outputRecovery.complete();
-                    outputQuiesced = false;
-                    outputUnavailablePolls = 0;
-                    AkashicVoiceChat.LOG.info("Shared OpenAL output recovered after Minecraft sound reload");
-                    return true;
-                } catch (Throwable failure) {
-                    AkashicVoiceChat.LOG.warn("Shared OpenAL context returned but voice rebind failed", failure);
+            if (current != null) {
+                if (settlingHealth == null) settlingHealth = OpenAlOutputHealth.capture();
+                if (settlingHealth.poll(false) == OpenAlOutputHealth.Status.HEALTHY) {
+                    try {
+                        bindOutput(current, settlingHealth);
+                        settlingHealth = null;
+                        settlingContext = null;
+                        outputQuiesced = false;
+                        outputRecovery.complete();
+                        AkashicVoiceChat.LOG.info("Voice rebound to Minecraft OpenAL context");
+                        return true;
+                    } catch (RuntimeException | LinkageError failure) {
+                        AkashicVoiceChat.LOG.warn("OpenAL rebind failed, backing off", failure);
+                        nextProbe = now + OutputRecoveryController.SHARED_RETRY_NANOS;
+                    }
                 }
             }
         }
@@ -677,7 +730,17 @@ public final class AudioPlayback {
         return true;
     }
 
+    private void discardStaleHandles() {
+        // Integer IDs are reusable. Deleting them in the replacement context could silence Minecraft.
+        if (boundContext != null && boundContext != OpenAlAccess.context()) {
+            channels.clear();
+            environmentEffects = null;
+        }
+    }
+
     private void quiesceVoiceOutput() {
+        audibleLevel = 0F;
+        discardStaleHandles();
         for (Channel channel : channels.values()) releaseChannel(channel);
         channels.clear();
         channelEpochs.clear();
@@ -751,19 +814,27 @@ public final class AudioPlayback {
             return;
         }
         ch.enqueue(frame.pcm());
+        if (measureLevels) {
+            float gain = listenerGain * speakerControls.state(frame.senderId)
+                .scale();
+            if (effectiveSpatial) {
+                synchronized (poseLock) {
+                    if (!poseKnown) return;
+                    double dx = frame.x - listenerX, dy = frame.y - listenerY, dz = frame.z - listenerZ;
+                    double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    if (distance > referenceDistance) gain *= referenceDistance / distance;
+                }
+            }
+            float amplitude = (float) MicGate.computeRms(frame.pcm()) * gain;
+            audibleLevel = Math.max(audibleLevel, Math.min(1F, amplitude));
+        }
     }
 
-    private void initOpenAl() throws Exception {
-        if (!AL.isCreated()) {
-            AL.create();
-            weCreatedAl = true;
-            AkashicVoiceChat.LOG.info("OpenAL created by AkashicVoiceChat");
-        } else {
-            AkashicVoiceChat.LOG.info("OpenAL already initialized; reusing existing context");
-        }
+    private void bindOutput(ALCcontext context, OpenAlOutputHealth health) {
+        boundContext = context;
         initOpenAlBindings();
-        outputHealth = OpenAlOutputHealth.capture();
-        outputDeviceName = safeDeviceName(outputHealth.expectedDefaultDevice());
+        outputHealth = health;
+        outputDeviceName = safeDeviceName(health.outputName());
         outputUnavailablePolls = 0;
         nextOutputHealthPollNanos = System.nanoTime() + OUTPUT_HEALTH_POLL_NANOS;
     }
@@ -788,6 +859,7 @@ public final class AudioPlayback {
     }
 
     private void shutdownOpenAl() {
+        discardStaleHandles();
         synchronized (streamEpochs) {
             // Serialize shutdown with submitFrame: no PCM may arrive after draining.
             running = false;
@@ -809,14 +881,6 @@ public final class AudioPlayback {
         if (environmentEffects != null) {
             environmentEffects.close();
             environmentEffects = null;
-        }
-
-        if (weCreatedAl && AL.isCreated()) {
-            try {
-                AL.destroy();
-            } catch (Throwable t) {
-                AkashicVoiceChat.LOG.debug("AL.destroy failed", t);
-            }
         }
     }
 }

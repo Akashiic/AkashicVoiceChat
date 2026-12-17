@@ -5,6 +5,8 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 
 import dev.akashic.voicechat.AkashicVoiceChat;
+import dev.akashic.voicechat.client.gui.widget.IconButton;
+import dev.akashic.voicechat.client.gui.widget.IconRenderer.Icon;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 import dev.akashic.voicechat.config.VoiceQualityPreset;
 
@@ -31,23 +33,24 @@ public final class GuiVoiceQuality extends JadeScreen {
     public void initGui() {
         buttonList.clear();
         compact = width < 320 || height < 230;
-        buttonList.add(new GuiButton(BACK, width / 2 - 50, height - 25, 100, 20, I18n.format("gui.back")));
+        buttonList.add(
+            new IconButton(BACK, width / 2 - 50, bottom() - 31, 100, 20, I18n.format("akashicvoicechat.gui.back")));
         if (compact) return;
-        int panelWidth = Math.min(360, width - 24);
+        int panelWidth = Math.min(360, width - 32);
         int left = (width - panelWidth) / 2;
         int cell = (panelWidth - 6) / 2;
         for (int i = 0; i < PRESETS.length; i++) {
             VoiceQualityPreset preset = PRESETS[i];
-            presetButtons[i] = new GuiButton(
+            presetButtons[i] = new IconButton(
                 i,
                 left + (i % 2) * (cell + 6),
-                54 + (i / 2) * 26,
+                top() + 54 + (i / 2) * 26,
                 cell,
                 22,
                 text(preset.id()) + " - " + preset.bitrate() / 1000 + " kbit/s");
             buttonList.add(presetButtons[i]);
         }
-        filterButton = new GuiButton(FILTER, left, 139, panelWidth, 22, "");
+        filterButton = new IconButton(FILTER, left, top() + 139, panelWidth, 22, "");
         buttonList.add(filterButton);
         updateLabels();
     }
@@ -55,7 +58,10 @@ public final class GuiVoiceQuality extends JadeScreen {
     private void updateLabels() {
         if (compact) return;
         int rate = AkashicVoiceChatConfig.opusBitrate();
-        for (int i = 0; i < PRESETS.length; i++) presetButtons[i].enabled = rate != PRESETS[i].bitrate();
+        for (int i = 0; i < PRESETS.length; i++) {
+            presetButtons[i].enabled = rate != PRESETS[i].bitrate();
+            ((IconButton) presetButtons[i]).selected(!presetButtons[i].enabled);
+        }
         filterButton.displayString = text("filter") + ": "
             + I18n.format(AkashicVoiceChatConfig.noiseSuppression() ? "options.on" : "options.off");
     }
@@ -99,8 +105,8 @@ public final class GuiVoiceQuality extends JadeScreen {
 
     @Override
     public void drawScreen(int x, int y, float partialTicks) {
-        drawDefaultBackground();
-        drawCenteredString(fontRendererObj, text("title"), width / 2, 17, 0xFFFFFFFF);
+        sheet(text("title"), Icon.QUALITY, 384);
+
         if (compact) {
             drawCenteredString(fontRendererObj, text("small"), width / 2, height / 2, 0xFFCCCCCC);
         } else {
@@ -109,13 +115,14 @@ public final class GuiVoiceQuality extends JadeScreen {
                 fontRendererObj,
                 text("current", text(preset != null ? preset.id() : "custom"), AkashicVoiceChatConfig.opusBitrate()),
                 width / 2,
-                36,
-                0xFFDDDDDD);
-            drawCenteredString(fontRendererObj, text("apply"), width / 2, 112, 0xFFBBBBBB);
-            drawCenteredString(fontRendererObj, text("format"), width / 2, 125, 0xFFAAAAAA);
-            drawCenteredString(fontRendererObj, text("filterHelp"), width / 2, 168, 0xFFBBBBBB);
-            drawCenteredString(fontRendererObj, text("notDenoiser"), width / 2, 181, 0xFFAAAAAA);
-            if (saveFailed) drawCenteredString(fontRendererObj, text("saveFailed"), width / 2, height - 39, 0xFFFF7777);
+                top() + 37,
+                0xFF84EFB9);
+            drawCenteredString(fontRendererObj, text("apply"), width / 2, top() + 112, 0xFFC6DFDA);
+            drawCenteredString(fontRendererObj, text("format"), width / 2, top() + 125, 0xFFB2CDCB);
+            drawCenteredString(fontRendererObj, text("filterHelp"), width / 2, top() + 168, 0xFFC6DFDA);
+            drawCenteredString(fontRendererObj, text("notDenoiser"), width / 2, top() + 181, 0xFFB2CDCB);
+            if (saveFailed)
+                drawCenteredString(fontRendererObj, text("saveFailed"), width / 2, bottom() - 39, 0xFFFF7777);
         }
         super.drawScreen(x, y, partialTicks);
     }

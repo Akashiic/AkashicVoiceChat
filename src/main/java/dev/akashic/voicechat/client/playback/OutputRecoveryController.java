@@ -5,7 +5,6 @@ final class OutputRecoveryController {
 
     enum State {
         READY,
-        OWNED_PENDING,
         SHARED_REQUESTED,
         SHARED_RELOADING,
         WAITING_CONTEXT
@@ -13,15 +12,14 @@ final class OutputRecoveryController {
 
     static final long CONTEXT_SETTLE_NANOS = 500_000_000L;
     static final long SHARED_RETRY_NANOS = 5_000_000_000L;
-    static final long OWNED_RETRY_NANOS = 1_000_000_000L;
 
     private State state = State.READY;
     private long notBeforeNanos;
     private long retryNanos;
 
-    synchronized boolean request(boolean ownsOpenAl, long nowNanos) {
+    synchronized boolean request(long nowNanos) {
         if (state != State.READY) return false;
-        state = ownsOpenAl ? State.OWNED_PENDING : State.SHARED_REQUESTED;
+        state = State.SHARED_REQUESTED;
         notBeforeNanos = nowNanos;
         retryNanos = nowNanos;
         return true;
@@ -48,22 +46,13 @@ final class OutputRecoveryController {
     }
 
     synchronized boolean shouldProbeContext(long nowNanos) {
-        return state == State.WAITING_CONTEXT && nowNanos >= notBeforeNanos;
+        return state == State.WAITING_CONTEXT && nowNanos - notBeforeNanos >= 0;
     }
 
     synchronized boolean retrySharedIfDue(long nowNanos) {
-        if (state != State.WAITING_CONTEXT || nowNanos < retryNanos) return false;
+        if (state != State.WAITING_CONTEXT || nowNanos - retryNanos < 0) return false;
         state = State.SHARED_REQUESTED;
         return true;
-    }
-
-    synchronized boolean ownedRestartDue(long nowNanos) {
-        return state == State.OWNED_PENDING && nowNanos >= notBeforeNanos;
-    }
-
-    synchronized void ownedRestartFailed(long nowNanos) {
-        if (state != State.OWNED_PENDING) return;
-        notBeforeNanos = nowNanos + OWNED_RETRY_NANOS;
     }
 
     synchronized void complete() {

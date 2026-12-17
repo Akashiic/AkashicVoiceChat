@@ -1,7 +1,5 @@
 package dev.akashic.voicechat.client.gui;
 
-import java.util.Collections;
-
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.GameSettings;
@@ -262,7 +260,14 @@ public class GuiVoiceChatHub extends JadeScreen {
             int y = l.rowY(i);
             boolean talking = TalkCache.isSpeaking(row.id);
             PlayerHead.draw(row.name, x, y - 8, 16);
-            label(row.name, x + 19, y - (talking ? 9 : 4), l.track - x - 24, 0xFFFFFF);
+            int available = l.track - x - 24;
+            String name = row.name;
+            if (fontRendererObj.getStringWidth(name) > available && name.length() > 3) {
+                String suffix = ".." + name.substring(name.offsetByCodePoints(name.length(), -2));
+                name = fontRendererObj.trimStringToWidth(name, available - fontRendererObj.getStringWidth(suffix))
+                    + suffix;
+            }
+            label(name, x + 19, y - (talking ? 9 : 4), available, 0xFFFFFF);
             if (talking) {
                 IconRenderer.draw(Icon.TALK, x + 24, y + 5, 11);
                 String talkingText = text("hub.talking");
@@ -333,16 +338,22 @@ public class GuiVoiceChatHub extends JadeScreen {
                 mouseX,
                 mouseY,
                 fontRendererObj);
-        } else {
-            for (Object button : buttonList) {
-                if (button instanceof IconButton && ((IconButton) button).needsTooltip()) {
-                    drawHoveringText(
-                        Collections.singletonList(((IconButton) button).displayString),
-                        mouseX,
-                        mouseY,
-                        fontRendererObj);
-                    break;
-                }
+        } else if (mouseX >= l.voices + 6 && mouseX < l.track - 4) {
+            for (int i = 0; i < model.rows()
+                .size(); i++) {
+                if (Math.abs(mouseY - l.rowY(i)) > 9) continue;
+                SpeakerPanelModel.Row row = model.rows()
+                    .get(i);
+                String identity = row.name + " ["
+                    + row.id.toString()
+                        .substring(0, 8)
+                    + "]";
+                drawHoveringText(
+                    fontRendererObj.listFormattedStringToWidth(identity, width / 2),
+                    mouseX,
+                    mouseY,
+                    fontRendererObj);
+                return;
             }
         }
     }

@@ -1,14 +1,9 @@
 package dev.akashic.voicechat.client.gui.widget;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.resources.I18n;
 
-/**
- * Slider that shows a label as "Name: NNN%". Range [min, max] mapped to a percentage
- * (max maps to 200% if you want to allow boosts).
- */
-public class PercentSlider extends GuiButton {
+public class PercentSlider extends JadeSlider {
 
     private final String labelKey;
     private final double min;
@@ -17,7 +12,7 @@ public class PercentSlider extends GuiButton {
     private boolean dragging;
 
     public PercentSlider(int id, int x, int y, int w, int h, String labelKey, double initial, double min, double max) {
-        super(id, x, y, w, h, "");
+        super(id, x, y, w, h);
         this.labelKey = labelKey;
         this.min = min;
         this.max = max;
@@ -51,22 +46,7 @@ public class PercentSlider extends GuiButton {
     public void drawButton(Minecraft mc, int mouseX, int mouseY) {
         if (!visible) return;
         if (dragging) updateFromMouse(mouseX);
-        // Render the vanilla button background WITHOUT the label (we'll draw the
-        // label ourselves on top of the knob so it doesn't get duplicated).
-        String label = displayString;
-        displayString = "";
-        super.drawButton(mc, mouseX, mouseY);
-        displayString = label;
-
-        int knobX = xPosition + (int) ((value - min) / (max - min) * (width - 8));
-        drawRect(knobX, yPosition, knobX + 8, yPosition + height, 0xFFFFFFFF);
-        drawRect(knobX + 1, yPosition + 1, knobX + 7, yPosition + height - 1, 0xFF7F7F7F);
-
-        mc.fontRenderer.drawStringWithShadow(
-            label,
-            xPosition + width / 2 - mc.fontRenderer.getStringWidth(label) / 2,
-            yPosition + (height - 8) / 2,
-            0xFFFFFF);
+        paint(mc, (value - min) / (max - min), mouseX, mouseY);
     }
 
     @Override

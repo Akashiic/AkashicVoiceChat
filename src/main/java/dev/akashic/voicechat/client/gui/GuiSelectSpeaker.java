@@ -4,6 +4,8 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 
+import dev.akashic.voicechat.client.gui.widget.IconButton;
+import dev.akashic.voicechat.client.gui.widget.IconRenderer.Icon;
 import dev.akashic.voicechat.client.playback.AudioPlayback;
 
 /** Shows the auto-follow output endpoint and live recovery state. */
@@ -16,14 +18,25 @@ public class GuiSelectSpeaker extends JadeScreen {
     }
 
     @Override
+    protected int menuHeight() {
+        return Math.min(height, 188);
+    }
+
+    @Override
     public void initGui() {
         buttonList.clear();
-        buttonList.add(new GuiButton(0, width / 2 - 50, height - 30, 100, 20, I18n.format("gui.done")));
+        buttonList
+            .add(new IconButton(0, width / 2 - 50, bottom() - 34, 100, 20, I18n.format("akashicvoicechat.gui.done")));
     }
 
     @Override
     protected void actionPerformed(GuiButton btn) {
         if (btn.id == 0) mc.displayGuiScreen(parent);
+    }
+
+    @Override
+    protected void keyTyped(char character, int keyCode) {
+        if (keyCode == org.lwjgl.input.Keyboard.KEY_ESCAPE) mc.displayGuiScreen(parent);
     }
 
     @Override
@@ -33,37 +46,16 @@ public class GuiSelectSpeaker extends JadeScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
-        int cx = width / 2;
-        drawCenteredString(fontRendererObj, I18n.format("akashicvoicechat.gui.set.selectSpeaker"), cx, 30, 0xFFFFFFFF);
-        drawCenteredString(
-            fontRendererObj,
-            I18n.format("akashicvoicechat.gui.set.speakerNote1"),
-            cx,
-            height / 2 - 12,
-            0xFFAAAAAA);
-        drawCenteredString(
-            fontRendererObj,
-            I18n.format("akashicvoicechat.gui.set.speakerNote2"),
-            cx,
-            height / 2 + 2,
-            0xFFAAAAAA);
+        sheet(I18n.format("akashicvoicechat.gui.set.selectSpeaker"), Icon.HEADPHONES, 374);
         AudioPlayback playback = AudioPlayback.get();
-        String device = playback != null ? playback.outputDeviceName()
-            : I18n.format("akashicvoicechat.gui.set.speakerUnknown");
-        drawCenteredString(
-            fontRendererObj,
-            I18n.format("akashicvoicechat.gui.set.speakerDevice", device),
-            cx,
-            height / 2 + 18,
-            0xFFFFFFFF);
+        String device = playback != null ? playback.outputDeviceName() : null;
+        if (device == null || device.trim()
+            .isEmpty()) device = I18n.format("akashicvoicechat.gui.set.speakerUnknown");
+        paragraph(I18n.format("akashicvoicechat.gui.set.speakerDevice", device), top() + 54, 0xFF84EFB9, 3);
+        paragraph(I18n.format("akashicvoicechat.gui.set.speakerNote1"), top() + 88, 0xFFB2CDCB, 2);
+        paragraph(I18n.format("akashicvoicechat.gui.set.speakerNote2"), top() + 116, 0xFFB2CDCB, 2);
         if (playback != null && playback.isOutputRecovering()) {
-            drawCenteredString(
-                fontRendererObj,
-                I18n.format("akashicvoicechat.gui.set.speakerRecovering"),
-                cx,
-                height / 2 + 34,
-                0xFFFFCC55);
+            paragraph(I18n.format("akashicvoicechat.gui.set.speakerRecovering"), top() + 141, 0xFFFFCC55, 1);
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
     }

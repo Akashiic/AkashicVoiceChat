@@ -106,7 +106,7 @@ public final class SpeakerPanelModel {
     }
 
     public Row selected() {
-        for (Row row : filtered) if (row.id.equals(selected)) return row;
+        for (Row row : visible) if (row.id.equals(selected)) return row;
         return null;
     }
 
@@ -162,7 +162,6 @@ public final class SpeakerPanelModel {
             Comparator.comparing((Row row) -> row.name.toLowerCase(Locale.ROOT))
                 .thenComparing(row -> row.id.toString()));
         filtered = Collections.unmodifiableList(next);
-        if (selected() == null) selected = null;
         page = Math.min(page, pageCount() - 1);
         updateVisible();
     }
@@ -171,6 +170,7 @@ public final class SpeakerPanelModel {
         int from = page * pageSize;
         visible = Collections
             .unmodifiableList(new ArrayList<>(filtered.subList(from, Math.min(filtered.size(), from + pageSize))));
+        if (selected() == null) selected = null;
     }
 
     private static String label(UUID id, String input) {

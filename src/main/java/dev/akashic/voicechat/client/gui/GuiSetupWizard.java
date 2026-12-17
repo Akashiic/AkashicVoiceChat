@@ -8,6 +8,8 @@ import net.minecraft.client.resources.I18n;
 import dev.akashic.voicechat.client.audio.MicLevelMonitor;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureBackends;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureDeviceInfo;
+import dev.akashic.voicechat.client.gui.widget.IconButton;
+import dev.akashic.voicechat.client.gui.widget.IconRenderer.Icon;
 import dev.akashic.voicechat.client.gui.widget.LevelMeterWidget;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 
@@ -44,11 +46,12 @@ public class GuiSetupWizard extends JadeScreen {
 
         int cx = width / 2;
         buttonList.clear();
-        buttonList.add(new GuiButton(BTN_PREV, cx - 130, height / 2 - 10, 30, 20, "<"));
-        buttonList.add(new GuiButton(BTN_NEXT, cx + 100, height / 2 - 10, 30, 20, ">"));
+        buttonList.add(new IconButton(BTN_PREV, cx - 130, height / 2 - 10, 30, 20, "<"));
+        buttonList.add(new IconButton(BTN_NEXT, cx + 100, height / 2 - 10, 30, 20, ">"));
         buttonList
-            .add(new GuiButton(BTN_DONE, cx - 100, height - 40, 90, 20, I18n.format("akashicvoicechat.gui.done")));
-        buttonList.add(new GuiButton(BTN_CANCEL, cx + 10, height - 40, 90, 20, I18n.format("gui.cancel")));
+            .add(new IconButton(BTN_DONE, cx - 100, bottom() - 40, 90, 20, I18n.format("akashicvoicechat.gui.done")));
+        buttonList.add(
+            new IconButton(BTN_CANCEL, cx + 10, bottom() - 40, 90, 20, I18n.format("akashicvoicechat.gui.cancel")));
 
         meter = new LevelMeterWidget(cx - 100, height / 2 + 30, 200, 12);
 
@@ -121,33 +124,36 @@ public class GuiSetupWizard extends JadeScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
+        sheet(I18n.format("akashicvoicechat.gui.wizard.title"), Icon.MIC, 356);
         int cx = width / 2;
 
-        drawCenteredString(fontRendererObj, I18n.format("akashicvoicechat.gui.wizard.title"), cx, 30, 0xFFFFFFFF);
-        drawCenteredString(fontRendererObj, I18n.format("akashicvoicechat.gui.wizard.subtitle"), cx, 50, 0xFFAAAAAA);
-
-        String name = (selectedIndex >= 0 && selectedIndex < devices.size()) ? devices.get(selectedIndex)
-            .displayName() : I18n.format("akashicvoicechat.gui.wizard.noMics");
-        drawCenteredString(
-            fontRendererObj,
-            I18n.format("akashicvoicechat.gui.wizard.device") + ": " + name,
-            cx,
-            height / 2 - 30,
-            0xFFFFFFFF);
+        paragraph(I18n.format("akashicvoicechat.gui.wizard.subtitle"), top() + 52, 0xFFB2CDCB, 2);
+        String name = I18n.format("akashicvoicechat.gui.wizard.noMics");
+        if (selectedIndex >= 0 && selectedIndex < devices.size()) {
+            AudioCaptureDeviceInfo device = devices.get(selectedIndex);
+            name = device.id()
+                .isEmpty() ? I18n.format("akashicvoicechat.gui.set.speakerUnknown") : device.displayName();
+        }
+        paragraph(I18n.format("akashicvoicechat.gui.wizard.device") + ": " + name, height / 2 - 32, 0xFFFFFFFF, 2);
 
         drawCenteredString(
             fontRendererObj,
             I18n.format("akashicvoicechat.gui.wizard.testHint"),
             cx,
             height / 2 + 15,
-            0xFFAAAAAA);
+            0xFFB2CDCB);
 
+        drawCenteredString(
+            fontRendererObj,
+            (selectedIndex + 1) + " / " + devices.size(),
+            cx,
+            height / 2 - 4,
+            0xFF84EFB9);
         if (meter != null && monitor != null) {
             meter.draw(monitor.latestRms());
         }
         if (monitor != null && monitor.error() != null) {
-            drawCenteredString(fontRendererObj, monitor.error(), cx, height / 2 + 50, 0xFFFF6644);
+            paragraph(monitor.error(), height / 2 + 62, 0xFFFF6644, 2);
         }
 
         super.drawScreen(mouseX, mouseY, partialTicks);

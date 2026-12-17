@@ -18,7 +18,7 @@ public final class MicLevelMonitor {
     private final String deviceId;
     private final boolean loopback;
 
-    private AudioCaptureDevice capture;
+    private volatile AudioCaptureDevice capture;
     private SourceDataLine outLine;
     private Thread thread;
     private volatile boolean running;
@@ -42,7 +42,8 @@ public final class MicLevelMonitor {
                 .open(deviceId);
             if (loopback) openLoopback();
             running = true;
-            thread = new Thread(this::loop, "AkashicVoiceChat-MicTest");
+            AudioCaptureDevice session = capture;
+            thread = new Thread(() -> monitor(session), "AkashicVoiceChat-MicTest");
             thread.setDaemon(true);
             thread.start();
         } catch (AudioCaptureException e) {
@@ -95,24 +96,29 @@ public final class MicLevelMonitor {
         return error;
     }
 
-    private void loop() {
+    private void monitor(AudioCaptureDevice session) {
+        try {
+            loop(session);
+        } catch (RuntimeException | LinkageError failure) {
+            synchronized (this) {
+                if (capture == session) error = failure.getMessage();
+            }
+        } finally {
+            synchronized (this) {
+                if (capture == session) stop();
+            }
+        }
+    }
+
+    private void loop(AudioCaptureDevice session) {
         byte[] pcmBytes = new byte[AudioFormatSpec.FRAME_BYTES_PCM_S16];
         short[] pcm = new short[AudioFormatSpec.FRAME_SAMPLES];
         while (running) {
             int read = 0;
             while (read < pcmBytes.length && running) {
-                int n;
-                try {
-                    n = capture.read(pcmBytes, read, pcmBytes.length - read);
-                } catch (RuntimeException e) {
-                    error = e.getMessage();
-                    running = false;
-                    return;
-                }
-                if (n < 0) {
-                    running = false;
-                    return;
-                }
+                if (capture != session) return;
+                int n = session.read(pcmBytes, read, pcmBytes.length - read);
+                if (n < 0 || capture != session) return;
                 if (n == 0) {
                     Thread.yield();
                     continue;

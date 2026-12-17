@@ -23,16 +23,18 @@ Para jogar em um servidor Forge ou Crucible em modo direto, use o mesmo JAR do A
 
 1. Coloque o JAR do mod na pasta `mods/` de cada instalação. Inicie o servidor e o cliente.
 2. Libere a porta **24454/UDP** no servidor ou confira a porta definida em `config/akashicvoicechat.cfg`.
-3. Entre no mundo, pressione **O** e confira o estado da conexão no canto superior direito. Em **Configurações**, selecione o microfone e a saída de áudio.
-4. Segure **V** para falar com alguém próximo. Solte para encerrar a transmissão no modo padrão.
+3. Entre no mundo, pressione **O** e confira o estado da conexão no canto superior direito. Em **Configurações**, selecione o microfone e confira a saída de áudio.
+4. Segure **X** para falar com alguém próximo. Solte para encerrar a transmissão no modo padrão.
 
 | Atalho padrão | Ação |
 | :---: | --- |
 | <kbd>O</kbd> | Abrir o menu Jade |
-| <kbd>V</kbd> | Segurar para falar |
+| <kbd>X</kbd> | Segurar para falar |
 | <kbd>N</kbd> | Ativar ou desativar o microfone |
 
 ### Ajuste a conversa no Jade
+
+O menu principal, os grupos, os convites, as configurações de áudio e o assistente de microfone usam o visual Jade. Nos grupos grandes, use as setas para ver mais jogadores. Passe o cursor sobre um nome abreviado no menu principal para conferir a identidade do jogador.
 
 - **Vozes individuais** mostra até três jogadores. Abra **Todos** para pesquisar por nome ou UUID, silenciar uma pessoa ou restaurar o volume dela. Esses ajustes valem para a sessão atual.
 - **Grupo** permite criar um grupo e convidar jogadores. **Qualidade** reúne os perfis de áudio e o filtro passa-altas.
@@ -42,7 +44,11 @@ Para jogar em um servidor Forge ou Crucible em modo direto, use o mesmo JAR do A
 O mundo permanece visível atrás do menu. Em contextos OpenGL 3.0 compatíveis, o desfoque entra em 180 ms. Em telas pequenas, procure **Ajustes** para abrir as configurações.
 
 > [!NOTE]
-> Esta revisão está em testes. Em grupos grandes, alguns nomes podem ficar sob os botões. Clique diretamente no nome ao convidar e confira a seleção em **Todos** antes de ajustar uma voz. A [homologação em jogo](docs/HOMOLOGATION.md) ainda está pendente.
+> O atalho padrão para falar é **X**. Se o Minecraft já salvou outro atalho, você pode alterá-lo em **Opções → Controles**. A [homologação em jogo](docs/HOMOLOGATION.md) ainda está pendente.
+
+### AkashicMixer e fones de ouvido
+
+Com o [AkashicMixer](https://github.com/Akashiic/AkashicMixer) instalado no cliente, o canal de voz acompanha o volume geral Akashic e o controle de voz do Mixer. Silenciar esse canal afeta o que você ouve. Use **N** para silenciar o microfone. Veja [como funciona a recuperação de áudio](docs/AUDIO_RECOVERY.md) ao conectar ou desligar um fone.
 
 ## Para servidores
 

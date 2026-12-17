@@ -68,7 +68,10 @@ public final class JadeThemeSmoke {
         }
     }
 
-    private static void layout() {
+    @SuppressWarnings("unchecked")
+    private static void layout() throws Exception {
+        Field buttons = net.minecraft.client.gui.GuiScreen.class.getDeclaredField("buttonList");
+        buttons.setAccessible(true);
         for (int w : new int[] {300, 320, 376, 427, 480, 854}) {
             for (int h : new int[] {220, 240, 270, 300, 480}) {
                 JadeLayout l = new JadeLayout(w, h);
@@ -89,6 +92,19 @@ public final class JadeThemeSmoke {
                 settings.height = h;
                 settings.initGui();
                 checkButtons(settings.buttons(), w, h);
+                for (JadeScreen menu : new JadeScreen[] {new GuiVoiceQuality(hub), new GuiTouchTalk(hub),
+                        new GuiSelectSpeaker(settings), new GuiGroupInviteBanner(null)}) {
+                    menu.width = w;
+                    menu.height = h;
+                    menu.initGui();
+                    List<GuiButton> controls = (List<GuiButton>) buttons.get(menu);
+                    checkButtons(controls, w, h);
+                    for (GuiButton control : controls) {
+                        check(control instanceof dev.akashic.voicechat.client.gui.widget.IconButton, "legacy button");
+                        check(control.yPosition >= menu.top() + 29
+                            && control.yPosition + control.height <= menu.bottom() - 9, "outside panel");
+                    }
+                }
             }
         }
     }
@@ -122,20 +138,20 @@ public final class JadeThemeSmoke {
         inject(AudioPlayback.class, "instance", null);
     }
 
-    private static void atlas(String theme) throws Exception {
+    private static void atlas(String theme, int size) throws Exception {
         String path = "/assets/akashicvoicechat/textures/gui/" + theme + ".png";
         BufferedImage image = ImageIO.read(JadeThemeSmoke.class.getResource(path));
-        check(image.getWidth() == 128 && image.getHeight() == 128, theme);
+        check(image.getWidth() == size && image.getHeight() == size, theme);
         check(Icon.values().length == 16, "atlas coverage");
         for (Icon icon : Icon.values()) {
             int visible = 0, red = 0;
-            for (int x = 0; x < 32; x++) for (int y = 0; y < 32; y++) {
-                int argb = image.getRGB(32 * (icon.ordinal() % 4) + x, 32 * (icon.ordinal() / 4) + y);
+            for (int x = 0; x < size/4; x++) for (int y = 0; y < size/4; y++) {
+                int argb = image.getRGB(size/4 * (icon.ordinal() % 4) + x, size/4 * (icon.ordinal() / 4) + y);
                 if ((argb >>> 24) < 128) continue;
                 visible++;
                 if (((argb >> 16) & 255) > ((argb >> 8) & 255) + 50) red++;
             }
-            check(visible > 40 && visible < 950, "bad sprite: " + icon);
+            check(visible > 40 && visible < size*size/16, "bad sprite: " + icon);
             check((red > 10) == (icon.name().endsWith("_OFF") || icon == Icon.OFFLINE), "state: " + icon);
         }
     }
@@ -173,8 +189,15 @@ public final class JadeThemeSmoke {
         testSliders();
         AkashicVoiceChatConfig.load(cfg);
         check(AkashicVoiceChatConfig.playbackVolume() == 3.0, "master gain persists on close");
-        atlas("brisa");
-        atlas("gelo");
-        System.out.println("JADE_OK themes=2 sprites=32 layouts=30");
+        for(String name : new String[]{"brisa","gelo"}) {
+            atlas(name,512);
+            atlas(name+"_256",256);
+            atlas(name+"_128",128);
+        }
+        check(!GuiInvitePlayers.visibleHit(154,166,22) && !GuiInvitePlayers.visibleHit(20,166,22)
+            && GuiInvitePlayers.visibleHit(151,166,22), "invite hit limits");
+        check(dev.akashic.voicechat.client.keybinds.AkashicVoiceChatKeybinds.PTT.getKeyCode()
+            == org.lwjgl.input.Keyboard.KEY_X, "default PTT");
+        System.out.println("JADE_OK themes=2 sprites=32 resolutions=3 layouts=30");
     }
 }

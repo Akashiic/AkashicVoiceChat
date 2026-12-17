@@ -10,7 +10,7 @@ Akashiic approved [Jade, sketch 06](design/jade-06.png) as the official design r
 
 The Forge implementation reads the local `client.iconTheme` preference (`brisa` or `gelo`) for the menu, HUD and speaking indicator. The hub shows up to three heard speakers and keeps search, paging and reset under All. Individual volume and mute remain session-local. Master volume persists. The accepted design and headless checks still require in-game verification of rendering and input.
 
-The editable SVG sheets use the row order of `IconRenderer.Icon`. Export each sheet as a 128 × 128 transparent PNG under `src/main/resources/assets/akashicvoicechat/textures/gui/` and keep its texture metadata. Run `tools/qa/JadeThemeSmoke.java` on the Forge development classpath to check the icon states, preference round trip, layout and drag behavior.
+The editable SVG sheets use the row order of `IconRenderer.Icon`. Export each sheet as a 512 × 512 transparent PNG with 256 × 256 and 128 × 128 variants under `src/main/resources/assets/akashicvoicechat/textures/gui/` and keep its texture metadata. Export the separate `jade.svg` gem at 128 × 128. Run `tools/qa/JadeThemeSmoke.java` on the Forge development classpath to check the icon states, preference round trip, layout and drag behavior.
 
 ## 1. Evidence grading used throughout
 

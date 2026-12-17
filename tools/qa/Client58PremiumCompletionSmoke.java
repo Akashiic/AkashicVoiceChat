@@ -11,7 +11,7 @@ public final class Client58PremiumCompletionSmoke {
 
     public static void main(String[] args) {
         sharedRecoveryLifecycle();
-        ownedRecoveryBackoff();
+        failedReloadBackoff();
         acousticHysteresis();
         acousticRoutingIsolation();
         outputHealthDecisionPolicy();
@@ -22,7 +22,7 @@ public final class Client58PremiumCompletionSmoke {
 
     private static void sharedRecoveryLifecycle() {
         OutputRecoveryController c = new OutputRecoveryController();
-        check(c.request(false, 100L), "shared request rejected");
+        check(c.request(100L), "shared request rejected");
         check(c.state() == OutputRecoveryController.State.SHARED_REQUESTED, "shared state");
         check(c.claimSharedReload(), "reload claim");
         c.sharedReloadIssued(1_000L);
@@ -41,17 +41,16 @@ public final class Client58PremiumCompletionSmoke {
         passed++;
     }
 
-    private static void ownedRecoveryBackoff() {
+    private static void failedReloadBackoff() {
         OutputRecoveryController c = new OutputRecoveryController();
-        check(c.request(true, 10L), "owned request rejected");
-        check(c.ownedRestartDue(10L), "owned restart not due");
-        c.ownedRestartFailed(20L);
-        check(!c.ownedRestartDue(20L + OutputRecoveryController.OWNED_RETRY_NANOS - 1L),
-            "owned retry early");
-        check(c.ownedRestartDue(20L + OutputRecoveryController.OWNED_RETRY_NANOS),
-            "owned retry missing");
+        check(c.request(10L) && c.claimSharedReload(), "shared recovery claim");
+        long start = Long.MAX_VALUE - 100L;
+        c.sharedReloadFailed(start);
+        long due = start + OutputRecoveryController.SHARED_RETRY_NANOS;
+        check(!c.shouldProbeContext(due - 1L) && !c.retrySharedIfDue(due - 1L), "failed reload spun");
+        check(c.shouldProbeContext(due) && c.retrySharedIfDue(due), "lost retry on clock wrap");
+        check(c.claimSharedReload() && !c.claimSharedReload(), "duplicate reload");
         c.complete();
-        check(!c.recovering(), "owned completion stuck");
         passed++;
     }
 
@@ -99,7 +98,7 @@ public final class Client58PremiumCompletionSmoke {
             java.lang.reflect.Field controllerField = AudioPlayback.class.getDeclaredField("outputRecovery");
             controllerField.setAccessible(true);
             OutputRecoveryController controller = (OutputRecoveryController) controllerField.get(playback);
-            check(controller.request(false, 0L), "shared recovery fixture rejected");
+            check(controller.request(0L), "shared recovery fixture rejected");
             check(!playback.claimSharedOutputReload(), "reload claimed before quiesce");
 
             java.lang.reflect.Field quiescedField = AudioPlayback.class.getDeclaredField("outputQuiesced");

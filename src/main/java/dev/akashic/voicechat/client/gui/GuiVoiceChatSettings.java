@@ -50,12 +50,17 @@ public class GuiVoiceChatSettings extends JadeScreen {
     private MicLevelMonitor monitor;
 
     @Override
+    protected int menuHeight() {
+        return Math.min(height, 286);
+    }
+
+    @Override
     public void initGui() {
         buttonList.clear();
         int cx = width / 2;
-        int rowH = Math.max(14, Math.min(20, (height - 58) / 10));
-        int rowY = 22;
-        int btnW = Math.min(256, width - 20);
+        int rowH = Math.max(14, (menuHeight() - 79) / 9);
+        int rowY = top() + 34;
+        int btnW = Math.min(344, width - 36);
 
         volumeSlider = new PercentSlider(
             1,
@@ -83,11 +88,14 @@ public class GuiVoiceChatSettings extends JadeScreen {
         buttonList.add(micAmpSlider);
         rowY += rowH + 3;
 
-        noiseBtn = new GuiButton(BTN_NOISE, cx - btnW / 2, rowY, btnW, rowH, noiseLabel());
+        int halfW = (btnW - 4) / 2;
+        noiseBtn = new IconButton(BTN_NOISE, cx - btnW / 2, rowY, halfW, rowH, noiseLabel());
         buttonList.add(noiseBtn);
+        audio3dBtn = new IconButton(BTN_3D_AUDIO, cx - btnW / 2 + halfW + 4, rowY, halfW, rowH, audio3dLabel());
+        buttonList.add(audio3dBtn);
         rowY += rowH + 3;
 
-        activationBtn = new GuiButton(BTN_ACTIVATION, cx - btnW / 2, rowY, btnW, rowH, activationLabel());
+        activationBtn = new IconButton(BTN_ACTIVATION, cx - btnW / 2, rowY, btnW, rowH, activationLabel());
         buttonList.add(activationBtn);
         rowY += rowH + 3;
 
@@ -95,17 +103,12 @@ public class GuiVoiceChatSettings extends JadeScreen {
         buttonList.add(thresholdSlider);
         rowY += rowH + 6;
 
-        testMicBtn = new GuiButton(BTN_TEST_MIC, cx - btnW / 2, rowY, btnW, rowH, testMicLabel());
+        testMicBtn = new IconButton(BTN_TEST_MIC, cx - btnW / 2, rowY, btnW, rowH, Icon.MIC, testMicLabel());
         buttonList.add(testMicBtn);
         rowY += rowH + 3;
 
-        audio3dBtn = new GuiButton(BTN_3D_AUDIO, cx - btnW / 2, rowY, btnW, rowH, audio3dLabel());
-        buttonList.add(audio3dBtn);
-        rowY += rowH + 6;
-
-        int halfW = (btnW - 4) / 2;
         buttonList.add(
-            new GuiButton(
+            new IconButton(
                 BTN_SELECT_MIC,
                 cx - btnW / 2,
                 rowY,
@@ -113,7 +116,7 @@ public class GuiVoiceChatSettings extends JadeScreen {
                 rowH,
                 I18n.format("akashicvoicechat.gui.set.selectMic")));
         buttonList.add(
-            new GuiButton(
+            new IconButton(
                 BTN_SELECT_SPEAKER,
                 cx - btnW / 2 + halfW + 4,
                 rowY,
@@ -121,10 +124,11 @@ public class GuiVoiceChatSettings extends JadeScreen {
                 rowH,
                 I18n.format("akashicvoicechat.gui.set.selectSpeaker")));
         rowY += rowH + 3;
-        buttonList.add(new IconButton(BTN_THEME, cx - btnW / 2, rowY, btnW, rowH, Icon.MIC, themeLabel()));
-        rowY += rowH + 5;
+        buttonList.add(new IconButton(BTN_THEME, cx - btnW / 2, rowY, btnW, rowH, Icon.SETTINGS, themeLabel()));
 
-        buttonList.add(new GuiButton(BTN_DONE, cx - 50, rowY, 100, rowH, I18n.format("gui.done")));
+        buttonList.add(
+            new IconButton(BTN_DONE, cx - 50, bottom() - 32, 100, 20, I18n.format("akashicvoicechat.gui.done"))
+                .primary());
     }
 
     private String themeLabel() {
@@ -209,6 +213,11 @@ public class GuiVoiceChatSettings extends JadeScreen {
     }
 
     public void persistSliderValues() {
+        if (volumeSlider != null && micAmpSlider != null
+            && thresholdSlider != null
+            && volumeSlider.getValue() == AkashicVoiceChatConfig.playbackVolume()
+            && micAmpSlider.getValue() == AkashicVoiceChatConfig.micAmplification()
+            && thresholdSlider.getValue() == AkashicVoiceChatConfig.thresholdDb()) return;
         if (volumeSlider != null) {
             AkashicVoiceChatConfig.setPlaybackVolume(volumeSlider.getValue());
         }
@@ -269,8 +278,8 @@ public class GuiVoiceChatSettings extends JadeScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
-        drawCenteredString(fontRendererObj, I18n.format("akashicvoicechat.gui.set.title"), width / 2, 8, 0xFFFFFFFF);
+        sheet(I18n.format("akashicvoicechat.gui.set.title"), Icon.SETTINGS, 374);
+
         super.drawScreen(mouseX, mouseY, partialTicks);
 
         // Live level overlay drawn AFTER the buttons so it sits on top of the slider track.
