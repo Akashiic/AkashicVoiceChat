@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 32 32">
+  <title>Jade</title>
+  <path fill="#062b26" d="M10 0h12l10 11v10L22 32H10L0 21V11Z"/>
+  <path fill="#10b776" d="M11 2h10l9 10v8l-9 10H11L2 20v-8Z"/>
+  <path fill="#107055" d="M30 12v8l-9 10H11l9-9Z"/>
+  <path fill="#17e893" d="M11 2h10l-1 19-9 9-9-10v-8Z"/>
+  <path fill="#66ffba" d="M11 2h10L11 13l-9 7v-8Z"/>
+  <path fill="#8dffca" d="M11 9h10v12H11Z"/>
+  <path fill="#37f5a2" d="M21 9v12H11Z"/>
+  <path fill="#effff3" d="m4 13 8-9h4L7 15Z"/>
+</svg>

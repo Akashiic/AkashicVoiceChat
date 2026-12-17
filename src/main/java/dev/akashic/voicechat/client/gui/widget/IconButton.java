@@ -11,6 +11,16 @@ public final class IconButton extends GuiButton {
 
     private Icon icon;
     private boolean primary;
+    private boolean selected;
+
+    public IconButton(int id, int x, int y, int w, int h, String label) {
+        this(id, x, y, w, h, null, label);
+    }
+
+    public void selected(boolean value) {
+        selected = value;
+    }
+
     private boolean clipped;
     private String shortLabel;
 
@@ -43,14 +53,14 @@ public final class IconButton extends GuiButton {
         int x = xPosition, y = yPosition;
         field_146123_n = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
         boolean off = icon == Icon.MIC_OFF || icon == Icon.HEADPHONES_OFF || icon == Icon.VOLUME_OFF;
-        int color = off ? 0xFF773848 : primary ? 0xFF246D51 : 0xFF40545B;
+        int color = off ? 0xFF773848 : primary || selected ? 0xFF246D51 : 0xFF40545B;
         drawRect(x, y, x + width, y + height, enabled && field_146123_n ? 0xFF89F4C3 : 0xFF0C171C);
-        drawRect(x + 1, y + 1, x + width - 1, y + height - 1, enabled ? color : 0xFF253237);
+        drawRect(x + 1, y + 1, x + width - 1, y + height - 1, enabled || selected ? color : 0xFF253237);
         drawRect(x + 1, y + 1, x + width - 1, y + 2, 0x35FFFFFF);
         drawRect(x + 1, y + height - 3, x + width - 1, y + height - 1, 0x44000000);
 
         FontRenderer font = mc.fontRenderer;
-        int size = Math.min(15, Math.min(height, width) - 4);
+        int size = Math.min(18, Math.min(height, width) - 4);
         String label = displayString;
         if (shortLabel != null && font.getStringWidth(label) + 19 > width) label = shortLabel;
         int available = width - font.getStringWidth(label) - 8;
@@ -62,10 +72,15 @@ public final class IconButton extends GuiButton {
             label = "";
             offset = 0;
         }
+        if (selected) drawRect(x + 1, y + 1, x + 4, y + height - 1, 0xFF67FABA);
         int start = x + (width - offset - font.getStringWidth(label)) / 2;
         if (icon != null) {
             IconRenderer.draw(icon, label.isEmpty() ? x + width / 2 : start + size / 2, y + height / 2, size);
         }
-        font.drawStringWithShadow(label, start + offset, y + (height - 8) / 2, enabled ? 0xFFFFFF : 0x999999);
+        font.drawStringWithShadow(
+            label,
+            start + offset,
+            y + (height - 8) / 2,
+            enabled || selected ? 0xFFFFFF : 0x999999);
     }
 }

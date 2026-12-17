@@ -134,3 +134,5 @@ akashicvoicechat.gui.hub.shortSettings=Settings
 akashicvoicechat.gui.hub.shortMic=Mic
 akashicvoicechat.gui.hub.touchLabel=Touch to talk
 akashicvoicechat.gui.hub.masterLabel=Master volume
+akashicvoicechat.gui.back=Back
+akashicvoicechat.gui.cancel=Cancel

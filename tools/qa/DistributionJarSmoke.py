@@ -54,6 +54,14 @@ with zipfile.ZipFile(jar) as zf:
         "assets/akashicvoicechat/lang/de_DE.lang",
         "assets/akashicvoicechat/lang/pt_BR.lang",
     }
+    for theme in ("brisa", "gelo", "jade"):
+        variants = (("", 128),) if theme == "jade" else (("", 512), ("_256", 256), ("_128", 128))
+        for suffix, size in variants:
+            texture = f"assets/akashicvoicechat/textures/gui/{theme}{suffix}.png"
+            if struct.unpack(">II", zf.read(texture)[16:24]) != (size, size):
+                raise SystemExit("incorrect icon resolution: " + texture)
+            if not json.loads(zf.read(texture + ".mcmeta"))["texture"]["blur"]:
+                raise SystemExit("missing linear filtering: " + texture)
     if required - names:
         raise SystemExit("missing AkashicVoiceChat entries: %r" % sorted(required - names))
     if any(n.startswith(("dev/akashic/voice/", "assets/akashicvoice/")) for n in names):

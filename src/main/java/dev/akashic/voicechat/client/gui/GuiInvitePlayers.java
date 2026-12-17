@@ -12,6 +12,8 @@ import net.minecraft.util.ChatComponentText;
 
 import dev.akashic.voicechat.client.groups.ClientGroupCache;
 import dev.akashic.voicechat.client.groups.ClientPlayerRoster;
+import dev.akashic.voicechat.client.gui.widget.IconButton;
+import dev.akashic.voicechat.client.gui.widget.IconRenderer.Icon;
 import dev.akashic.voicechat.client.gui.widget.PlayerHead;
 import dev.akashic.voicechat.common.groups.GroupSnapshot;
 import dev.akashic.voicechat.common.groups.RosterEntry;
@@ -35,6 +37,15 @@ public class GuiInvitePlayers extends JadeScreen {
     private int listW;
     private int listH;
     private int scrollOffset;
+    private IconButton previous, next;
+
+    private void scroll(int delta) {
+        int max = Math.max(0, candidates.size() - listH / rowH);
+        scrollOffset = Math.min(max, Math.max(0, scrollOffset + delta));
+        previous.visible = next.visible = max > 0;
+        previous.enabled = scrollOffset > 0;
+        next.enabled = scrollOffset < max;
+    }
 
     public GuiInvitePlayers(GuiScreen parent, UUID groupId) {
         this.parent = parent;
@@ -42,18 +53,32 @@ public class GuiInvitePlayers extends JadeScreen {
     }
 
     @Override
+    protected int menuHeight() {
+        return Math.min(height, 334);
+    }
+
+    @Override
     public void initGui() {
         buttonList.clear();
         int cx = width / 2;
 
-        listX = cx - 110;
-        listY = 40;
-        listW = 220;
-        listH = height - 80;
+        listX = cx - 132;
+        listY = top() + 35;
+        listW = 264;
+        listH = Math.max(rowH, menuHeight() - 85);
 
         recomputeCandidates();
+        previous = new IconButton(1, cx - 132, bottom() - 34, 34, 22, "<");
+        next = new IconButton(2, cx + 98, bottom() - 34, 34, 22, ">");
+        buttonList.add(previous);
+        buttonList.add(next);
+        scroll(0);
 
-        buttonList.add(new GuiButton(0, cx - 50, height - 30, 100, 22, I18n.format("gui.cancel")));
+        buttonList.add(new IconButton(0, cx - 50, bottom() - 34, 100, 22, I18n.format("akashicvoicechat.gui.cancel")));
+    }
+
+    static boolean visibleHit(int dy, int area, int step) {
+        return dy >= 0 && dy / step < area / step && dy % step < step - 2;
     }
 
     private void recomputeCandidates() {
@@ -77,7 +102,9 @@ public class GuiInvitePlayers extends JadeScreen {
 
     @Override
     protected void actionPerformed(GuiButton btn) {
-        if (btn.id == 0) {
+        if (btn == previous || btn == next) {
+            scroll((btn == previous ? -1 : 1) * (listH / rowH));
+        } else if (btn.id == 0) {
             mc.displayGuiScreen(parent);
         }
     }
@@ -86,8 +113,9 @@ public class GuiInvitePlayers extends JadeScreen {
     protected void mouseClicked(int mouseX, int mouseY, int button) {
         super.mouseClicked(mouseX, mouseY, button);
         if (button != 0) return;
-        if (mouseX < listX || mouseX > listX + listW) return;
-        if (mouseY < listY || mouseY > listY + listH) return;
+        if (mouseX < listX || mouseX >= listX + listW) return;
+        int dy = mouseY - listY;
+        if (!visibleHit(dy, listH, rowH)) return;
         int idx = (mouseY - listY) / rowH + scrollOffset;
         if (idx < 0 || idx >= candidates.size()) return;
         RosterEntry chosen = candidates.get(idx);
@@ -105,10 +133,12 @@ public class GuiInvitePlayers extends JadeScreen {
         super.handleMouseInput();
         int dwheel = org.lwjgl.input.Mouse.getEventDWheel();
         if (dwheel == 0) return;
-        int visibleRows = listH / rowH;
-        int maxOffset = Math.max(0, candidates.size() - visibleRows);
-        if (dwheel > 0) scrollOffset = Math.max(0, scrollOffset - 1);
-        else scrollOffset = Math.min(maxOffset, scrollOffset + 1);
+        scroll(dwheel > 0 ? -1 : 1);
+    }
+
+    @Override
+    protected void keyTyped(char character, int keyCode) {
+        if (keyCode == org.lwjgl.input.Keyboard.KEY_ESCAPE) mc.displayGuiScreen(parent);
     }
 
     @Override
@@ -118,27 +148,34 @@ public class GuiInvitePlayers extends JadeScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
+        sheet(I18n.format("akashicvoicechat.gui.group.invitePicker"), Icon.INVITE, 302);
         int cx = width / 2;
-        drawCenteredString(fontRendererObj, I18n.format("akashicvoicechat.gui.group.invitePicker"), cx, 20, 0xFFFFFFFF);
 
         int visibleRows = listH / rowH;
         int end = Math.min(candidates.size(), scrollOffset + visibleRows);
 
+        if (candidates.size() > visibleRows) {
+            drawCenteredString(
+                fontRendererObj,
+                (scrollOffset + 1) + "-" + end + " / " + candidates.size(),
+                cx,
+                bottom() - 46,
+                0xFF84EFB9);
+        }
         if (candidates.isEmpty()) {
             drawCenteredString(
                 fontRendererObj,
                 I18n.format("akashicvoicechat.gui.group.noOne"),
                 cx,
                 height / 2 - 8,
-                0xFFAAAAAA);
+                0xFFB2CDCB);
         }
 
         for (int i = scrollOffset; i < end; i++) {
             RosterEntry e = candidates.get(i);
             int y = listY + (i - scrollOffset) * rowH;
-            boolean hover = mouseX >= listX && mouseX <= listX + listW && mouseY >= y && mouseY < y + rowH - 2;
-            drawRect(listX, y, listX + listW, y + rowH - 2, hover ? 0x66FFFFFF : 0x55000000);
+            boolean hover = mouseX >= listX && mouseX < listX + listW && mouseY >= y && mouseY < y + rowH - 2;
+            drawRect(listX, y, listX + listW, y + rowH - 2, hover ? 0xFF246D51 : 0xFF25363B);
             PlayerHead.draw(e.name, listX + 3, y + 2, 16);
             fontRendererObj.drawStringWithShadow(e.name, listX + 24, y + 7, 0xFFFFFFFF);
         }

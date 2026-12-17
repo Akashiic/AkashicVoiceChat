@@ -12,6 +12,8 @@ import dev.akashic.voicechat.client.MicGate;
 import dev.akashic.voicechat.client.TouchTalkSession;
 import dev.akashic.voicechat.client.VoiceClient;
 import dev.akashic.voicechat.client.VoiceClientHolder;
+import dev.akashic.voicechat.client.gui.widget.IconButton;
+import dev.akashic.voicechat.client.gui.widget.IconRenderer.Icon;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 
 /** Hold-to-talk surface for mouse/touch launchers. Opening it never starts transmission. */
@@ -44,13 +46,14 @@ public final class GuiTouchTalk extends JadeScreen {
         endPress();
         buttonList.clear();
         compact = width < 300 || height < 215;
-        buttonList.add(new GuiButton(BACK, width / 2 - 50, height - 27, 100, 20, I18n.format("gui.back")));
+        buttonList.add(
+            new IconButton(BACK, width / 2 - 50, bottom() - 31, 100, 20, I18n.format("akashicvoicechat.gui.back")));
         if (compact) return;
 
-        int panelWidth = Math.min(360, width - 24);
+        int panelWidth = Math.min(360, width - 32);
         int left = (width - panelWidth) / 2;
-        holdButton = new GuiButton(HOLD, left, 62, panelWidth, 54, text("hold"));
-        modeButton = new GuiButton(MODE, left, 126, panelWidth, 22, "");
+        holdButton = new IconButton(HOLD, left, top() + 58, panelWidth, 54, Icon.TOUCH, text("hold")).primary();
+        modeButton = new IconButton(MODE, left, top() + 120, panelWidth, 22, "");
         buttonList.add(holdButton);
         buttonList.add(modeButton);
         updateLabels();
@@ -221,8 +224,8 @@ public final class GuiTouchTalk extends JadeScreen {
         lastMouseY = mouseY;
         sustainPress();
         updateLabels();
-        drawDefaultBackground();
-        drawCenteredString(fontRendererObj, text("title"), width / 2, 17, 0xFFFFFFFF);
+        sheet(text("title"), Icon.TOUCH, 384);
+
         if (compact) {
             drawCenteredString(fontRendererObj, text("small"), width / 2, height / 2, 0xFFCCCCCC);
         } else {
@@ -230,11 +233,12 @@ public final class GuiTouchTalk extends JadeScreen {
                 fontRendererObj,
                 text(statusKey()),
                 width / 2,
-                38,
+                top() + 38,
                 touch.isHeld() ? 0xFF55FF55 : 0xFFDDDDDD);
-            int hintY = drawWrappedCentered(text("holdHint"), 157, Math.min(360, width - 24), 0xFFBBBBBB);
-            drawWrappedCentered(text("keyboardHint"), hintY + 1, Math.min(360, width - 24), 0xFFAAAAAA);
-            if (saveFailed) drawCenteredString(fontRendererObj, text("saveFailed"), width / 2, height - 44, 0xFFFF7777);
+            int hintY = drawWrappedCentered(text("holdHint"), top() + 149, Math.min(360, width - 32), 0xFFC6DFDA);
+            drawWrappedCentered(text("keyboardHint"), hintY + 1, Math.min(360, width - 32), 0xFFB2CDCB);
+            if (saveFailed)
+                drawCenteredString(fontRendererObj, text("saveFailed"), width / 2, bottom() - 44, 0xFFFF7777);
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
     }

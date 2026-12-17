@@ -36,29 +36,36 @@ public final class GuiSpeakerControls extends JadeScreen {
     }
 
     @Override
+    protected int menuHeight() {
+        return Math.min(height, 356);
+    }
+
+    @Override
     public void initGui() {
         String query = search != null ? search.getText() : "";
         buttonList.clear();
         compact = height < 200 || width < 300;
-        buttonList.add(new GuiButton(BACK, width / 2 - 50, height - 25, 100, 20, I18n.format("gui.back")));
+        buttonList.add(
+            new IconButton(BACK, width / 2 - 50, bottom() - 31, 100, 20, I18n.format("akashicvoicechat.gui.back")));
         if (compact) return;
-        panelWidth = Math.min(420, width - 24);
+        panelWidth = Math.min(420, width - 32);
         panelX = (width - panelWidth) / 2;
-        rowCount = Math.max(1, Math.min(rows.length, (height - 170) / 22));
-        search = new GuiTextField(fontRendererObj, panelX, 44, panelWidth, 18);
+        rowCount = Math.max(1, Math.min(rows.length, (menuHeight() - 174) / 22));
+        search = new GuiTextField(fontRendererObj, panelX + 5, top() + 51, panelWidth - 10, 10);
+        search.setEnableBackgroundDrawing(false);
         search.setMaxStringLength(64);
         search.setText(query);
         for (int i = 0; i < rowCount; i++) {
-            rows[i] = new GuiButton(i, panelX, 68 + i * 22, panelWidth, 20, "");
+            rows[i] = new IconButton(i, panelX, top() + 68 + i * 22, panelWidth, 20, "");
             buttonList.add(rows[i]);
         }
-        buttonList.add(new GuiButton(PREVIOUS, panelX, height - 77, 36, 20, "<"));
-        buttonList.add(new GuiButton(NEXT, panelX + panelWidth - 36, height - 77, 36, 20, ">"));
+        buttonList.add(new IconButton(PREVIOUS, panelX, bottom() - 79, 36, 20, "<"));
+        buttonList.add(new IconButton(NEXT, panelX + panelWidth - 36, bottom() - 79, 36, 20, ">"));
         int cell = (panelWidth - 12) / 4;
-        buttonList.add(new GuiButton(DOWN, panelX, height - 51, cell, 20, "-10%"));
-        buttonList.add(new GuiButton(UP, panelX + cell + 4, height - 51, cell, 20, "+10%"));
-        buttonList.add(new IconButton(MUTE, panelX + 2 * (cell + 4), height - 51, cell, 20, Icon.VOLUME, ""));
-        buttonList.add(new GuiButton(RESET, panelX + 3 * (cell + 4), height - 51, cell, 20, text("reset")));
+        buttonList.add(new IconButton(DOWN, panelX, bottom() - 55, cell, 20, "-10%"));
+        buttonList.add(new IconButton(UP, panelX + cell + 4, bottom() - 55, cell, 20, "+10%"));
+        buttonList.add(new IconButton(MUTE, panelX + 2 * (cell + 4), bottom() - 55, cell, 20, Icon.VOLUME, ""));
+        buttonList.add(new IconButton(RESET, panelX + 3 * (cell + 4), bottom() - 55, cell, 20, text("reset")));
         model.filter(query);
         refresh();
     }
@@ -99,6 +106,7 @@ public final class GuiSpeakerControls extends JadeScreen {
                 .get(i);
             String prefix = selected != null && selected.id.equals(row.id) ? "> " : "";
             String label = fontRendererObj.trimStringToWidth(row.name, panelWidth - 145);
+            ((IconButton) rows[i]).selected(!prefix.isEmpty());
             rows[i].displayString = prefix + label
                 + " ["
                 + row.id.toString()
@@ -172,7 +180,10 @@ public final class GuiSpeakerControls extends JadeScreen {
     @Override
     protected void mouseClicked(int x, int y, int button) {
         super.mouseClicked(x, y, button);
-        if (!compact) search.mouseClicked(x, y, button);
+        if (!compact) {
+            search.mouseClicked(x, y, button);
+            if (x >= panelX && x < panelX + panelWidth && y >= top() + 46 && y < top() + 64) search.setFocused(true);
+        }
     }
 
     @Override
@@ -197,16 +208,18 @@ public final class GuiSpeakerControls extends JadeScreen {
 
     @Override
     public void drawScreen(int x, int y, float partialTicks) {
-        drawDefaultBackground();
-        drawCenteredString(fontRendererObj, text("title"), width / 2, 16, 0xFFFFFFFF);
+        sheet(text("title"), Icon.VOLUME, 444);
+
         if (compact) {
             drawCenteredString(fontRendererObj, text("small"), width / 2, height / 2, 0xFFDDDDDD);
         } else {
-            drawCenteredString(fontRendererObj, text("session"), width / 2, 30, 0xFFAAAAAA);
+            drawCenteredString(fontRendererObj, text("session"), width / 2, top() + 33, 0xFFB2CDCB);
+            drawRect(panelX, top() + 46, panelX + panelWidth, top() + 64, search.isFocused() ? 0xFF67FABA : 0xFF455B5E);
+            drawRect(panelX + 1, top() + 47, panelX + panelWidth - 1, top() + 63, 0xFF101B20);
             search.drawTextBox();
             if (search.getText()
                 .isEmpty() && !search.isFocused()) {
-                fontRendererObj.drawString(text("search"), panelX + 5, 49, 0xFF777777);
+                fontRendererObj.drawString(text("search"), panelX + 5, top() + 51, 0xFFA1B7B6);
             }
             if (model.rows()
                 .isEmpty()) {
@@ -214,21 +227,21 @@ public final class GuiSpeakerControls extends JadeScreen {
                     fontRendererObj,
                     text(model.connected() ? "empty" : "offline"),
                     width / 2,
-                    83,
-                    0xFFAAAAAA);
+                    top() + 83,
+                    0xFFB2CDCB);
             }
             SpeakerPanelModel.Row selected = model.selected();
             drawCenteredString(
                 fontRendererObj,
                 selected != null ? selected.id.toString() : text("select"),
                 width / 2,
-                height - 94,
-                0xFFAAAAAA);
+                bottom() - 94,
+                0xFFB2CDCB);
             drawCenteredString(
                 fontRendererObj,
                 text("page", model.pageIndex() + 1, model.pageCount(), model.total()),
                 width / 2,
-                height - 71,
+                bottom() - 73,
                 0xFFDDDDDD);
         }
         super.drawScreen(x, y, partialTicks);

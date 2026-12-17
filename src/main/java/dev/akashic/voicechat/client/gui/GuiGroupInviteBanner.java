@@ -3,6 +3,8 @@ package dev.akashic.voicechat.client.gui;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.resources.I18n;
 
+import dev.akashic.voicechat.client.gui.widget.IconButton;
+import dev.akashic.voicechat.client.gui.widget.IconRenderer.Icon;
 import dev.akashic.voicechat.network.AkashicVoiceChatChannel;
 import dev.akashic.voicechat.network.packets.AkashicVoiceChatPacketInviteNotify;
 import dev.akashic.voicechat.network.packets.AkashicVoiceChatPacketInviteResponse;
@@ -20,12 +22,19 @@ public class GuiGroupInviteBanner extends JadeScreen {
     }
 
     @Override
+    protected int menuHeight() {
+        return Math.min(height, 124);
+    }
+
+    @Override
     public void initGui() {
         buttonList.clear();
         int cx = width / 2;
         int cy = height / 2;
-        buttonList.add(new GuiButton(0, cx - 110, cy + 20, 100, 22, I18n.format("akashicvoicechat.gui.invite.accept")));
-        buttonList.add(new GuiButton(1, cx + 10, cy + 20, 100, 22, I18n.format("akashicvoicechat.gui.invite.decline")));
+        buttonList.add(
+            new IconButton(0, cx - 110, cy + 20, 100, 22, I18n.format("akashicvoicechat.gui.invite.accept")).primary());
+        buttonList
+            .add(new IconButton(1, cx + 10, cy + 20, 100, 22, I18n.format("akashicvoicechat.gui.invite.decline")));
     }
 
     @Override
@@ -43,16 +52,14 @@ public class GuiGroupInviteBanner extends JadeScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
-        int cx = width / 2;
+        sheet(I18n.format("akashicvoicechat.gui.invite.title"), Icon.INVITE, 344);
         int cy = height / 2;
-        drawCenteredString(fontRendererObj, I18n.format("akashicvoicechat.gui.invite.title"), cx, cy - 40, 0xFFFFFFFF);
-        drawCenteredString(
-            fontRendererObj,
+
+        paragraph(
             I18n.format("akashicvoicechat.gui.invite.body", invite.getInviterName(), invite.getGroupName()),
-            cx,
-            cy - 10,
-            0xFFFFFFFF);
+            cy - 6,
+            0xFFFFFFFF,
+            3);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 }

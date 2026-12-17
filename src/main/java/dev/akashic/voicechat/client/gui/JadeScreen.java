@@ -9,8 +9,72 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GLContext;
 
+import dev.akashic.voicechat.client.gui.widget.IconButton;
+import dev.akashic.voicechat.client.gui.widget.IconRenderer;
+import dev.akashic.voicechat.client.gui.widget.IconRenderer.Icon;
+
 /** Transparent voice menus. Sample the live scene before painting any controls. */
 public abstract class JadeScreen extends GuiScreen {
+
+    protected int menuHeight() {
+        return Math.min(height, 240);
+    }
+
+    protected final int top() {
+        return (height - menuHeight()) / 2;
+    }
+
+    protected final int bottom() {
+        return top() + menuHeight();
+    }
+
+    private int contentWidth;
+
+    protected final void paragraph(String text, int centerY, int color, int maxLines) {
+        java.util.List<String> lines = fontRendererObj.listFormattedStringToWidth(text, contentWidth);
+        int count = Math.min(lines.size(), maxLines);
+        for (int i = 0; i < count; i++) {
+            String line = lines.get(i);
+            if (i == count - 1 && lines.size() > count)
+                line = fontRendererObj.trimStringToWidth(line, contentWidth - 8) + "...";
+            drawCenteredString(fontRendererObj, line, width / 2, centerY - count * 6 + 2 + i * 12, color);
+        }
+    }
+
+    protected final void sheet(String title, Icon icon, int preferredWidth) {
+        drawDefaultBackground();
+        int cx = width / 2, half = Math.min(width - 8, preferredWidth) / 2;
+        contentWidth = Math.max(40, half * 2 - 30);
+        int x = cx - half, y = top() + 3, right = cx + half, end = bottom() - 3;
+        drawRect(x - 2, y - 2, right + 2, end + 2, 0xCC081316);
+        drawRect(x, y, right, end, 0xFF76948D);
+        drawRect(x + 2, y + 2, right - 2, end - 2, 0xFF253238);
+        drawRect(x + 5, y + 25, right - 5, end - 5, 0xFF101B20);
+        drawRect(x + 6, y + 26, right - 6, end - 6, 0xFF172327);
+        IconRenderer.draw(icon, x + 17, y + 14, 18);
+        IconRenderer.drawJade(right - 22, y + 9);
+        drawCenteredString(
+            fontRendererObj,
+            fontRendererObj.trimStringToWidth(title, half * 2 - 65),
+            cx,
+            y + 10,
+            0xFFE4FFF2);
+    }
+
+    @Override
+    public void drawScreen(int mouseX, int mouseY, float ticks) {
+        super.drawScreen(mouseX, mouseY, ticks);
+        for (Object value : buttonList) {
+            if (value instanceof IconButton && ((IconButton) value).needsTooltip()) {
+                drawHoveringText(
+                    fontRendererObj.listFormattedStringToWidth(((IconButton) value).displayString, width / 2),
+                    mouseX,
+                    mouseY,
+                    fontRendererObj);
+                break;
+            }
+        }
+    }
 
     private int texture, sceneWidth, sceneHeight;
     private long opened;

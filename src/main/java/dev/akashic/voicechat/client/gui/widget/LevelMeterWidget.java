@@ -46,8 +46,8 @@ public final class LevelMeterWidget extends Gui {
 
     public void draw(double rms) {
         // Frame
-        drawRect(x - 1, y - 1, x + width + 1, y + height + 1, 0xFF222222);
-        drawRect(x, y, x + width, y + height, 0xFF000000);
+        drawRect(x - 1, y - 1, x + width + 1, y + height + 1, 0xFF455B5E);
+        drawRect(x, y, x + width, y + height, 0xFF101B20);
 
         if (style == Style.GRADIENT_BACKGROUND) {
             drawGradientBackground();
@@ -83,7 +83,8 @@ public final class LevelMeterWidget extends Gui {
         float g;
         float b = 0.10f;
         if (frac < 0.5) {
-            r = 0.20f;
+            r = 0.32f;
+            b = 0.59f;
             g = 0.85f;
         } else if (frac < 0.8) {
             r = 0.95f;

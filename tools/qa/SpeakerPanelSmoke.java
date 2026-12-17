@@ -26,6 +26,14 @@ public final class SpeakerPanelSmoke {
         test("name_search_ignores_case", SpeakerPanelSmoke::nameSearch);
         test("uuid_search_preserves_identity", SpeakerPanelSmoke::uuidSearch);
         test("hidden_selection_cleared", SpeakerPanelSmoke::hidden);
+        test("reorder_hides_selection", () -> {
+            Fixture f = new Fixture();
+            f.panel.refresh(f.controls, f.names, 1);
+            f.first();
+            f.names.put(B, "Aaron");
+            f.panel.refresh(f.controls, f.names, 1);
+            check(f.panel.selected() == null && !f.panel.setPercent(f.controls, 10), "edited hidden speaker");
+        });
         test("paging_is_bounded", SpeakerPanelSmoke::paging);
         test("page_change_clears_selection", SpeakerPanelSmoke::pageSelection);
         test("session_change_rejects_stale_edit", SpeakerPanelSmoke::sessionChange);
