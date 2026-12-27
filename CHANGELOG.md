@@ -27,6 +27,12 @@ Full audit of client, server, network, groups, configuration, screens and Gatewa
 - **Bootstrap.** A client on a server without the mod asks less and less often, and a failed connection is tried again.
 - The missing `modern_fonts.json` that NecroTempus reported on every launch (#6).
 
+Open issues of the register (2026-12-27). Evidence: AUTOMATED, plus a development client and server (LIVE-OBSERVED).
+
+- **Voice after changing servers (#4).** The client reconnects as soon as it joins the other server. It used to wait 8 seconds for the old server's timeout and up to 6 more for a handshake that could not work.
+- **Group requests (#8)** run on the server thread. The network threads used to change the groups that a world save or a login was reading, which could end the server or disconnect a player. One request per player and tick is served, and 16 may wait.
+- **Android (#18).** `captureBackend=javasound` from a modpack no longer keeps a phone from its only microphone, a Java without `javax.sound` no longer stops the search, and an empty OpenAL device list no longer prevents the attempt. The player is told once to allow the microphone for the launcher. On a phone: to be checked.
+
 ### Changed
 - The mod is Java 21 (class major 65) and no longer loads on Java 8. TEOF 7.9 already refuses to start on anything older. Wire protocol, channel, permissions and configuration are unchanged, so old and new clients and servers still talk to each other. Evidence: BUILD + AUTOMATED (58 of 58 QA programs on Java 21, the OpenAL ones on LWJGL 3.4.3 with lwjgl3ify 3.1.2). In game: to be checked.
 - `captureBackend=auto` finds a microphone by itself: the selected one, the system default (JavaSound, then OpenAL), then other real devices. It follows devices as they are plugged in and returns to the selected one. It never picks Stereo Mix or an audio cable by name, and it ignores the system default when nothing else exists. A computer that has other devices and still uses one of them as its default keeps that default. `captureBackend=javasound` searches the same way without OpenAL. Modpacks should ship `selectedMicMixer` empty. See [audio recovery](docs/AUDIO_RECOVERY.md).
@@ -35,6 +41,8 @@ Full audit of client, server, network, groups, configuration, screens and Gatewa
 - AkashicVoiceChat now uses `dev.akashic.voicechat`, branded packets and JARs, new plugin IDs, and a shared channel and authentication namespace. Follow the [migration guide](docs/MIGRATION.md) for the coordinated upgrade.
 
 ### Added
+- `/avvoice status|mute|unmute|check` (permission level 3) for servers that run the voice by themselves, with the words and the rules of the Gateway's command. Mutes are saved with the world (#8).
+- Every jar knows its source (#2): the hash of the exact source tree, uncommitted files included, and the date of the commit are in the start log, `/avdebug` and `/avstats`, and in `akashicvoicechat-build.properties` inside the jar. `-PrequireClean` refuses to build changed sources; the CI uses it.
 - Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - `client.distanceCurve`: `natural` (default, the loudness by distance the mod always had) or `clear` (distant speech stays louder).
 - `/avstats`, a client command with playback counters in total and per talker: frames played, concealed, late, dropped to catch up, duplicates, resyncs, interruptions, buffer and jitter.

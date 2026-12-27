@@ -34,8 +34,9 @@ public class AkashicVoiceChatPacketCreateGroup implements IMessage {
         @Override
         public IMessage onMessage(AkashicVoiceChatPacketCreateGroup msg, MessageContext ctx) {
             EntityPlayerMP player = ctx.getServerHandler().playerEntity;
-            GroupRegistryHolder.get()
-                .createGroup(player.getUniqueID(), player.getCommandSenderName(), msg.name);
+            GroupRegistryHolder.submit(
+                player,
+                groups -> groups.createGroup(player.getUniqueID(), player.getCommandSenderName(), msg.name));
             return null;
         }
     }

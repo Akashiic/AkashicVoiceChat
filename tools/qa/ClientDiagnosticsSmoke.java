@@ -14,6 +14,8 @@ public final class ClientDiagnosticsSmoke {
     public static void main(String[] args) throws Exception {
         disconnectedIsNonSensitive();
         saturatedDecoderStateIsVisibleAndImmutable();
+        check(AndroidRuntime.detect("Android-14", null) && AndroidRuntime.detect("5.10", "/system"), "phone not recognised");
+        check(!AndroidRuntime.detect("5.10", null) && !AndroidRuntime.detect("10.0", "C:\\Android"), "a computer is no phone");
         System.out.println("CLIENT_DIAGNOSTICS_OK cap=" + VoiceClient.MAX_DECODER_STREAMS);
     }
 

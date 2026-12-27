@@ -15,6 +15,7 @@ import dev.akashic.voicechat.server.VoiceServerHolder;
 import dev.akashic.voicechat.server.agent.LegacyGatewayAgentHolder;
 import dev.akashic.voicechat.server.groups.GroupRegistry;
 import dev.akashic.voicechat.server.groups.GroupRegistryHolder;
+import dev.akashic.voicechat.server.groups.GroupRequests;
 
 public class CommonEvents {
 
@@ -37,6 +38,7 @@ public class CommonEvents {
         if (server != null) {
             server.disconnectPlayer(event.player.getUniqueID());
         }
+        GroupRequests.INSTANCE.forget(event.player.getUniqueID());
         GroupRegistry registry = GroupRegistryHolder.get();
         if (registry != null) {
             registry.onPlayerLogout(event.player.getUniqueID());
@@ -53,6 +55,7 @@ public class CommonEvents {
         MinecraftServer server = MinecraftServer.getServer();
         if (server == null) return;
         GroupRegistry registry = GroupRegistryHolder.get();
+        GroupRequests.INSTANCE.runNext();
         if (registry != null) registry.maintenanceTick();
         List<EntityPlayerMP> players = server.getConfigurationManager().playerEntityList;
         for (EntityPlayerMP p : players) {

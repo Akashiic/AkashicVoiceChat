@@ -36,7 +36,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build
-        run: ./gradlew --no-daemon --console=plain build qaClasspath
+        run: ./gradlew --no-daemon --console=plain -PrequireClean build qaClasspath
 
       - name: QA programs, on the Java and the LWJGL of the modpack
         run: python3 tools/qa/run_mic_recovery_qa.py ci --all-smokes || { cat audit/qa-runs/ci/qa.log; exit 1; }

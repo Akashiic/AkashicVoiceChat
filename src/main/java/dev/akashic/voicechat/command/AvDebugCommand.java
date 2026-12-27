@@ -7,6 +7,7 @@ import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.util.ChatComponentText;
 
+import dev.akashic.voicechat.BuildIdentity;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 import dev.akashic.voicechat.server.SecretRegistry;
 import dev.akashic.voicechat.server.VoiceServer;
@@ -38,6 +39,7 @@ public class AvDebugCommand extends CommandBase {
 
     @Override
     public void processCommand(ICommandSender sender, String[] args) {
+        sender.addChatMessage(new ChatComponentText("AkashicVoiceChat " + BuildIdentity.describe()));
         if (AkashicVoiceChatConfig.agentMode()) {
             sender.addChatMessage(
                 new ChatComponentText(

@@ -1,5 +1,7 @@
 # Versioning and provenance
 
+> **Since 2026-12-27** every jar carries the hash of its exact source: see [section 7](#7-the-identity-of-current-builds). Sections 1 to 6 describe the builds up to RC7.
+
 **Question this document answers:** "Which build is which, and what exactly am I running?"
 
 Short answer: the version label **`0.1.0-alpha.5-akashic-voice.11+022dc1f922-dirty`** that appears in the client log and in `mcmod.info` identifies a *git state*, not a *build*. At least five different JARs carry it. The JAR installed on the engineering workstation is **RC7**, identified only by its SHA-256.
@@ -80,3 +82,24 @@ Adopt a build identity that cannot collide:
 - keep `audit/` evidence out of the source of truth: promote candidates by commit.
 
 Tracked in issue #2 (identity) and #16 (workflow).
+
+## 7. The identity of current builds
+
+The label still names the branch, the number of commits and the commit, so two commits never share one. What it could not tell apart were two builds from a changed tree. The task `buildIdentity` closes that gap: it writes `akashicvoicechat-build.properties` into the jar.
+
+| Key | Meaning |
+|---|---|
+| `commit` | Full hash of the commit |
+| `tree` | Hash that git gives to the source tree, with uncommitted and new files. In a clean checkout it equals `git rev-parse HEAD^{tree}` |
+| `dirty` | Whether the source differed from the commit |
+| `date` | Time of the commit. Not of the build, so the same source gives the same file |
+
+The mod prints it on start, and `/avdebug` (server) and `/avstats` (client) show it:
+
+```text
+AkashicVoiceChat 0.1.0-alpha.5-main.31+68fbd6c8f5, source 5fcd4cfe8828, commit of 2026-12-27T16:29:09+00:00
+```
+
+To compare a jar with a checkout: `git rev-parse HEAD^{tree}` starts with the `source` value. `./gradlew build -PrequireClean` fails when the tree has changes. The CI builds that way, and names its jar after the commit.
+
+Not done: a byte-identical rebuild was not attempted, and the RC jars of section 2 stay as they are.
