@@ -32,7 +32,7 @@ public final class LegacyAgentIntegrationSmoke {
         AtomicReference<Throwable> failure = new AtomicReference<Throwable>();
         Thread gateway = new Thread(new Runnable() {
             @Override public void run() {
-                try { runGateway(listener, psk); }
+                try { runGateway(listener, psk, true); }
                 catch (Throwable error) { failure.set(error); }
             }
         }, "AkashicVoiceChat-QA-FakeGateway");
@@ -51,6 +51,8 @@ public final class LegacyAgentIntegrationSmoke {
             if (failure.get() != null) throw new AssertionError("Gateway fixture failed", failure.get());
             check(agent.deliveryCount() == 1L, "expected exactly one in-range delivery");
             check(agent.resetCount() == 1L, "expected exactly one reset delivery");
+            agent.close();
+            failedConnectionLeavesNoThread(listener, psk);
             System.out.println("LEGACY_AGENT_INTEGRATION_OK deliveries=" + agent.deliveryCount()
                 + " resets=" + agent.resetCount() + " connectedOnce=" + agent.reconnectCount());
         } finally {
@@ -61,7 +63,26 @@ public final class LegacyAgentIntegrationSmoke {
             Arrays.fill(psk, (byte) 0);
         }
     }
-    private static void runGateway(ServerSocket listener, byte[] psk) throws Exception {
+    /** The agent tries again every few seconds, so one thread left behind per attempt adds up. */
+    private static void failedConnectionLeavesNoThread(ServerSocket listener, byte[] psk) throws Exception {
+        Thread gateway = Thread.ofVirtual().start(() -> {
+            try { runGateway(listener, psk, false); }
+            catch (Exception error) { throw new AssertionError(error); }
+        });
+        try {
+            LegacyAgentChannel.connect("127.0.0.1", listener.getLocalPort(), BACKEND, psk, new SecureRandom()).close();
+            throw new AssertionError("connected without READY");
+        } catch (java.io.IOException expected) {
+            // The Gateway never said it is ready.
+        }
+        gateway.join();
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (!thread.getName().equals("AkashicVoiceChat-LegacyAgent-Writer")) continue;
+            thread.join(3_000L);
+            check(!thread.isAlive(), "writer thread outlived its link");
+        }
+    }
+    private static void runGateway(ServerSocket listener, byte[] psk, boolean ready) throws Exception {
         Socket socket = listener.accept();
         socket.setSoTimeout(5_000);
         DataInputStream in = new DataInputStream(socket.getInputStream());
@@ -104,6 +125,10 @@ public final class LegacyAgentIntegrationSmoke {
             Arrays.fill(expectedClient, (byte) 0);
             Arrays.fill(actualClient, (byte) 0);
 
+            if (!ready) {
+                writeEncrypted(out, crypto, attach(PROXY_A, "Alice"));
+                return;
+            }
             writeEncrypted(out, crypto, ByteBuffer.wrap(new byte[] { LegacyAgentWire.READY }));
             writeEncrypted(out, crypto, attach(PROXY_A, "Alice"));
             writeEncrypted(out, crypto, attach(PROXY_B, "Bob"));

@@ -74,8 +74,7 @@ public final class OpusCodecFactory {
     }
 
     private static void rethrowFatal(Throwable failure) {
-        if (failure instanceof ThreadDeath) throw (ThreadDeath) failure;
-        if (failure instanceof VirtualMachineError) throw (VirtualMachineError) failure;
+        if (failure instanceof VirtualMachineError fatal) throw fatal;
     }
 
     private static void disableNative(Throwable failure) {

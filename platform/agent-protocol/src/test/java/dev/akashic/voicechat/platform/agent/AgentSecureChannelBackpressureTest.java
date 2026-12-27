@@ -1,5 +1,6 @@
 package dev.akashic.voicechat.platform.agent;
 
+import dev.akashic.voicechat.common.agent.OutboundQueue;
 import dev.akashic.voicechat.platform.bridge.AkashicVoiceChatSpeakerFrame;
 import org.junit.jupiter.api.Test;
 
@@ -50,8 +51,8 @@ class AgentSecureChannelBackpressureTest {
                         "media producer blocked for " + elapsedMillis + " ms");
                     await(() -> client.droppedMediaFrames() > 0L,
                         "bounded media queue never reported a drop");
-                    assertTrue(client.queuedMediaMessages() <= AgentSecureChannel.MAX_MEDIA_QUEUE);
-                    assertTrue(client.queuedControlMessages() <= AgentSecureChannel.MAX_CONTROL_QUEUE);
+                    assertTrue(client.queuedMediaMessages() <= OutboundQueue.MAX_MEDIA);
+                    assertTrue(client.queuedControlMessages() <= OutboundQueue.MAX_CONTROL);
                 }
             }
         } finally {

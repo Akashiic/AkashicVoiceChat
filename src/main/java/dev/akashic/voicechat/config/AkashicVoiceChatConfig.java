@@ -1,8 +1,13 @@
 package dev.akashic.voicechat.config;
 
 import java.io.File;
+import java.util.Arrays;
+import java.util.Locale;
 
 import net.minecraftforge.common.config.Configuration;
+import net.minecraftforge.common.config.Property;
+
+import dev.akashic.voicechat.AkashicVoiceChat;
 
 public final class AkashicVoiceChatConfig {
 
@@ -33,39 +38,43 @@ public final class AkashicVoiceChatConfig {
     public static final boolean DEFAULT_SHOW_SPEAKER_INDICATORS = true;
     public static final boolean DEFAULT_ENVIRONMENTAL_ACOUSTICS = true;
 
+    private static final double MIN_THRESHOLD_DB = -80.0;
+    private static final double MAX_GAIN = 3.0;
+
     private static Configuration cfg;
 
-    private static int voicePort = DEFAULT_VOICE_PORT;
-    private static String serverMode = DEFAULT_SERVER_MODE;
-    private static String agentBackendId = DEFAULT_AGENT_BACKEND_ID;
-    private static String agentGatewayHost = DEFAULT_AGENT_GATEWAY_HOST;
-    private static int agentGatewayPort = DEFAULT_AGENT_GATEWAY_PORT;
-    private static String agentPskBase64 = DEFAULT_AGENT_PSK_BASE64;
-    private static int voiceRadius = DEFAULT_VOICE_RADIUS;
+    private static volatile int voicePort = DEFAULT_VOICE_PORT;
+    private static volatile String serverMode = DEFAULT_SERVER_MODE;
+    private static volatile String agentBackendId = DEFAULT_AGENT_BACKEND_ID;
+    private static volatile String agentGatewayHost = DEFAULT_AGENT_GATEWAY_HOST;
+    private static volatile int agentGatewayPort = DEFAULT_AGENT_GATEWAY_PORT;
+    private static volatile String agentPskBase64 = DEFAULT_AGENT_PSK_BASE64;
+    private static volatile int voiceRadius = DEFAULT_VOICE_RADIUS;
     private static volatile int opusBitrate = DEFAULT_OPUS_BITRATE;
-    private static String opusBackend = DEFAULT_OPUS_BACKEND;
-    private static String captureBackend = DEFAULT_CAPTURE_BACKEND;
-    private static String activationMode = DEFAULT_ACTIVATION_MODE;
-    private static double thresholdDb = DEFAULT_THRESHOLD_DB;
-    private static boolean debugSelfEcho = DEFAULT_DEBUG_SELF_ECHO;
-    private static double playbackVolume = DEFAULT_PLAYBACK_VOLUME;
-    private static double micAmplification = DEFAULT_MIC_AMPLIFICATION;
+    private static volatile String opusBackend = DEFAULT_OPUS_BACKEND;
+    private static volatile String captureBackend = DEFAULT_CAPTURE_BACKEND;
+    private static volatile String activationMode = DEFAULT_ACTIVATION_MODE;
+    private static volatile double thresholdDb = DEFAULT_THRESHOLD_DB;
+    private static volatile boolean debugSelfEcho = DEFAULT_DEBUG_SELF_ECHO;
+    private static volatile double playbackVolume = DEFAULT_PLAYBACK_VOLUME;
+    private static volatile double micAmplification = DEFAULT_MIC_AMPLIFICATION;
     private static volatile int voiceTailMillis = DEFAULT_VOICE_TAIL_MS;
     private static volatile int voicePreRollMillis = DEFAULT_VOICE_PRE_ROLL_MS;
     private static volatile int pttTailMillis = DEFAULT_PTT_TAIL_MS;
     private static volatile boolean noiseSuppression = DEFAULT_NOISE_SUPPRESSION;
-    private static boolean geloIcons;
-    private static String audio3dMode = DEFAULT_AUDIO_3D_MODE;
-    private static double referenceDistance = DEFAULT_REFERENCE_DISTANCE;
-    private static String selectedMicMixer = DEFAULT_SELECTED_MIC_MIXER;
-    private static String selectedSpeakerMixer = DEFAULT_SELECTED_SPEAKER_MIXER;
-    private static boolean firstRunComplete = DEFAULT_FIRST_RUN_COMPLETE;
-    private static boolean showSpeakerIndicators = DEFAULT_SHOW_SPEAKER_INDICATORS;
+    private static volatile boolean geloIcons;
+    private static volatile String audio3dMode = DEFAULT_AUDIO_3D_MODE;
+    private static volatile double referenceDistance = DEFAULT_REFERENCE_DISTANCE;
+    private static volatile String selectedMicMixer = DEFAULT_SELECTED_MIC_MIXER;
+    private static volatile String selectedSpeakerMixer = DEFAULT_SELECTED_SPEAKER_MIXER;
+    private static volatile boolean firstRunComplete = DEFAULT_FIRST_RUN_COMPLETE;
+    private static volatile boolean showSpeakerIndicators = DEFAULT_SHOW_SPEAKER_INDICATORS;
     private static volatile boolean environmentalAcoustics = DEFAULT_ENVIRONMENTAL_ACOUSTICS;
 
     private AkashicVoiceChatConfig() {}
 
     public static synchronized void load(File configFile) {
+        LegacySettings.importConfig(configFile);
         cfg = new Configuration(configFile);
         cfg.load();
 
@@ -76,12 +85,13 @@ public final class AkashicVoiceChatConfig {
             1024,
             65535,
             "UDP port used only when serverMode=direct.");
-        serverMode = cfg.getString(
-            "serverMode",
+        serverMode = choice(
             "voice",
+            "serverMode",
             DEFAULT_SERVER_MODE,
             "Server transport: direct opens local voice UDP; agent routes voice only through the Gateway.",
-            new String[] { "direct", "agent" });
+            "direct",
+            "agent");
         agentBackendId = cfg.getString(
             "backendId",
             "agent",
@@ -118,55 +128,57 @@ public final class AkashicVoiceChatConfig {
             6_000,
             128_000,
             "Opus encoder bitrate in bits per second.");
-        opusBackend = cfg.getString(
-            "opusBackend",
+        opusBackend = choice(
             "client",
+            "opusBackend",
             DEFAULT_OPUS_BACKEND,
             "Opus implementation: auto (native when available, Java fallback) | native (required) | java.",
-            new String[] { "auto", "native", "java" });
-        captureBackend = cfg.getString(
-            "captureBackend",
+            "auto",
+            "native",
+            "java");
+        captureBackend = choice(
             "client",
+            "captureBackend",
             DEFAULT_CAPTURE_BACKEND,
             "Microphone capture: auto (JavaSound devices and the OpenAL default) | javasound | openal.",
-            new String[] { "auto", "javasound", "openal" });
+            "auto",
+            "javasound",
+            "openal");
         debugSelfEcho = cfg.getBoolean(
             "debugSelfEcho",
             "voice",
             DEFAULT_DEBUG_SELF_ECHO,
             "If true, the server echoes mic frames back to the sender. Solo-testing only — turn off in production.");
 
-        activationMode = cfg.getString(
-            "activationMode",
+        activationMode = choice(
             "client",
+            "activationMode",
             DEFAULT_ACTIVATION_MODE,
             "Microphone gating mode: ptt | voice | always.",
-            new String[] { "ptt", "voice", "always" });
-        thresholdDb = cfg.get(
+            "ptt",
+            "voice",
+            "always");
+        thresholdDb = number(
             "client",
             "voiceActivationThresholdDb",
             DEFAULT_THRESHOLD_DB,
             "Voice activation threshold in dBFS. Frames louder than this trigger transmission in 'voice' mode. -50 is typical for normal speech.",
-            -80.0,
-            0.0)
-            .getDouble();
-        playbackVolume = cfg.get(
+            MIN_THRESHOLD_DB,
+            0.0);
+        playbackVolume = number(
             "client",
             "playbackVolume",
             DEFAULT_PLAYBACK_VOLUME,
             "Voice-only gain (1.0 = 100%, maximum 3.0). Preserves the game master volume; legacy drivers may clip boosted peaks.",
             0.0,
-            3.0)
-            .getDouble();
-        micAmplification = cfg
-            .get(
-                "client",
-                "microphoneAmplification",
-                DEFAULT_MIC_AMPLIFICATION,
-                "Pre-encode gain applied to your mic PCM. 1.0 = unchanged, 2.0 = +6 dB.",
-                0.0,
-                3.0)
-            .getDouble();
+            MAX_GAIN);
+        micAmplification = number(
+            "client",
+            "microphoneAmplification",
+            DEFAULT_MIC_AMPLIFICATION,
+            "Pre-encode gain applied to your mic PCM. 1.0 = unchanged, 2.0 = +6 dB.",
+            0.0,
+            MAX_GAIN);
         voiceTailMillis = cfg.getInt(
             "voiceActivationTailMs",
             "client",
@@ -193,28 +205,28 @@ public final class AkashicVoiceChatConfig {
             "client",
             DEFAULT_NOISE_SUPPRESSION,
             "Legacy key retained. Enables only a one-pole high-pass filter for DC/low-frequency rumble; not noise gating or RNNoise.");
-        geloIcons = "gelo".equalsIgnoreCase(
-            cfg.getString(
-                "iconTheme",
+        geloIcons = "gelo".equals(
+            choice(
                 "client",
+                "iconTheme",
                 "brisa",
                 "Jade menu and HUD icons: brisa (outline) or gelo (solid).",
-                new String[] { "brisa", "gelo" }));
-        audio3dMode = cfg.getString(
-            "audio3dMode",
+                "brisa",
+                "gelo"));
+        audio3dMode = choice(
             "client",
+            "audio3dMode",
             DEFAULT_AUDIO_3D_MODE,
             "How incoming voices are rendered: normal (3D positional) | off (centered, flat).",
-            new String[] { "normal", "off" });
-        referenceDistance = cfg
-            .get(
-                "client",
-                "referenceDistance",
-                DEFAULT_REFERENCE_DISTANCE,
-                "Distance in blocks within which a voice plays at full volume before attenuation begins.",
-                1.0,
-                64.0)
-            .getDouble();
+            "normal",
+            "off");
+        referenceDistance = number(
+            "client",
+            "referenceDistance",
+            DEFAULT_REFERENCE_DISTANCE,
+            "Distance in blocks within which a voice plays at full volume before attenuation begins.",
+            1.0,
+            64.0);
 
         selectedMicMixer = cfg.getString(
             "selectedMicMixer",
@@ -252,57 +264,61 @@ public final class AkashicVoiceChatConfig {
         }
     }
 
+    /** Forge only documents the limits of a number in the file. An edited file can still hold anything. */
+    private static double number(String category, String key, double fallback, String comment, double min, double max) {
+        double value = cfg.get(category, key, fallback, comment, min, max)
+            .getDouble();
+        return clamp(value, fallback, min, max);
+    }
+
+    private static double clamp(double value, double fallback, double min, double max) {
+        return Double.isNaN(value) ? fallback : Math.clamp(value, min, max);
+    }
+
+    /** Accepts any case and spaces around the word, and says so when it does not know the word. */
+    private static String choice(String category, String key, String fallback, String comment, String... allowed) {
+        String text = cfg.getString(key, category, fallback, comment, allowed);
+        String value = text.trim()
+            .toLowerCase(Locale.ROOT);
+        if (Arrays.asList(allowed)
+            .contains(value)) return value;
+        AkashicVoiceChat.LOG.warn("Unknown value \"{}\" for {}.{}; using \"{}\"", text, category, key, fallback);
+        return fallback;
+    }
+
+    /** The entry that load() created. Asking for it with a default instead would erase its comment from the file. */
+    private static Property stored(String category, String key) {
+        return cfg.getCategory(category)
+            .get(key);
+    }
+
     public static synchronized void save() {
         if (cfg == null) return;
-        cfg.get("voice", "voicePort", DEFAULT_VOICE_PORT)
-            .set(voicePort);
-        cfg.get("voice", "serverMode", DEFAULT_SERVER_MODE)
-            .set(serverMode);
-        cfg.get("agent", "backendId", DEFAULT_AGENT_BACKEND_ID)
-            .set(agentBackendId);
-        cfg.get("agent", "gatewayHost", DEFAULT_AGENT_GATEWAY_HOST)
-            .set(agentGatewayHost);
-        cfg.get("agent", "gatewayPort", DEFAULT_AGENT_GATEWAY_PORT)
-            .set(agentGatewayPort);
-        cfg.get("agent", "pskBase64", DEFAULT_AGENT_PSK_BASE64)
-            .set(agentPskBase64);
-        cfg.get("voice", "voiceRadius", DEFAULT_VOICE_RADIUS)
-            .set(voiceRadius);
-        cfg.get("voice", "opusBitrate", DEFAULT_OPUS_BITRATE)
-            .set(opusBitrate);
-        cfg.get("client", "opusBackend", DEFAULT_OPUS_BACKEND)
-            .set(opusBackend);
-        cfg.get("client", "captureBackend", DEFAULT_CAPTURE_BACKEND)
-            .set(captureBackend);
-        cfg.get("voice", "debugSelfEcho", DEFAULT_DEBUG_SELF_ECHO)
-            .set(debugSelfEcho);
+        stored("voice", "voicePort").set(voicePort);
+        stored("voice", "serverMode").set(serverMode);
+        stored("agent", "backendId").set(agentBackendId);
+        stored("agent", "gatewayHost").set(agentGatewayHost);
+        stored("agent", "gatewayPort").set(agentGatewayPort);
+        stored("agent", "pskBase64").set(agentPskBase64);
+        stored("voice", "voiceRadius").set(voiceRadius);
+        stored("voice", "opusBitrate").set(opusBitrate);
+        stored("client", "opusBackend").set(opusBackend);
+        stored("client", "captureBackend").set(captureBackend);
+        stored("voice", "debugSelfEcho").set(debugSelfEcho);
 
-        cfg.get("client", "activationMode", DEFAULT_ACTIVATION_MODE)
-            .set(activationMode);
-        cfg.get("client", "voiceActivationThresholdDb", DEFAULT_THRESHOLD_DB)
-            .set(thresholdDb);
-        cfg.get("client", "playbackVolume", DEFAULT_PLAYBACK_VOLUME)
-            .set(playbackVolume);
-        cfg.get("client", "microphoneAmplification", DEFAULT_MIC_AMPLIFICATION)
-            .set(micAmplification);
-        cfg.get("client", "noiseSuppression", DEFAULT_NOISE_SUPPRESSION)
-            .set(noiseSuppression);
-        cfg.get("client", "iconTheme", "brisa")
-            .set(geloIcons ? "gelo" : "brisa");
-        cfg.get("client", "audio3dMode", DEFAULT_AUDIO_3D_MODE)
-            .set(audio3dMode);
-        cfg.get("client", "referenceDistance", DEFAULT_REFERENCE_DISTANCE)
-            .set(referenceDistance);
-        cfg.get("client", "selectedMicMixer", DEFAULT_SELECTED_MIC_MIXER)
-            .set(selectedMicMixer);
-        cfg.get("client", "selectedSpeakerMixer", DEFAULT_SELECTED_SPEAKER_MIXER)
-            .set(selectedSpeakerMixer);
-        cfg.get("client", "firstRunComplete", DEFAULT_FIRST_RUN_COMPLETE)
-            .set(firstRunComplete);
-        cfg.get("client", "showSpeakerIndicators", DEFAULT_SHOW_SPEAKER_INDICATORS)
-            .set(showSpeakerIndicators);
-        cfg.get("client", "environmentalAcoustics", DEFAULT_ENVIRONMENTAL_ACOUSTICS)
-            .set(environmentalAcoustics);
+        stored("client", "activationMode").set(activationMode);
+        stored("client", "voiceActivationThresholdDb").set(thresholdDb);
+        stored("client", "playbackVolume").set(playbackVolume);
+        stored("client", "microphoneAmplification").set(micAmplification);
+        stored("client", "noiseSuppression").set(noiseSuppression);
+        stored("client", "iconTheme").set(geloIcons ? "gelo" : "brisa");
+        stored("client", "audio3dMode").set(audio3dMode);
+        stored("client", "referenceDistance").set(referenceDistance);
+        stored("client", "selectedMicMixer").set(selectedMicMixer);
+        stored("client", "selectedSpeakerMixer").set(selectedSpeakerMixer);
+        stored("client", "firstRunComplete").set(firstRunComplete);
+        stored("client", "showSpeakerIndicators").set(showSpeakerIndicators);
+        stored("client", "environmentalAcoustics").set(environmentalAcoustics);
         cfg.save();
     }
 
@@ -388,7 +404,7 @@ public final class AkashicVoiceChatConfig {
     }
 
     public static void setThresholdDb(double db) {
-        thresholdDb = db;
+        thresholdDb = clamp(db, DEFAULT_THRESHOLD_DB, MIN_THRESHOLD_DB, 0.0);
     }
 
     public static boolean debugSelfEcho() {
@@ -400,7 +416,7 @@ public final class AkashicVoiceChatConfig {
     }
 
     public static void setPlaybackVolume(double v) {
-        playbackVolume = v;
+        playbackVolume = clamp(v, DEFAULT_PLAYBACK_VOLUME, 0.0, MAX_GAIN);
     }
 
     public static double micAmplification() {
@@ -408,7 +424,7 @@ public final class AkashicVoiceChatConfig {
     }
 
     public static void setMicAmplification(double v) {
-        micAmplification = v;
+        micAmplification = clamp(v, DEFAULT_MIC_AMPLIFICATION, 0.0, MAX_GAIN);
     }
 
     public static int voiceTailMillis() {

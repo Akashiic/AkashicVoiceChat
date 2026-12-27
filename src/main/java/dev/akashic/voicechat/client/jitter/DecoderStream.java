@@ -93,6 +93,8 @@ public final class DecoderStream implements AutoCloseable {
 
     private void offer(int sequence, boolean spatial, float x, float y, float z, float maxDistance, boolean whispering,
         byte[] opus, int offset, int length, long nowNanos, AudioPlayback playback) {
+        // A stream whose packets are all refused still has to end some day.
+        if (lastPacketNanos == 0L) lastPacketNanos = nowNanos;
         reconcilePlaybackBoundary(playback, nowNanos);
         boolean accepted = jitter
             .offer(sequence, spatial, x, y, z, maxDistance, whispering, opus, offset, length, nowNanos);

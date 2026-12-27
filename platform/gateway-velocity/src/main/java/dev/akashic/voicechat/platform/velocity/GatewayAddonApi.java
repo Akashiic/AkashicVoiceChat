@@ -148,9 +148,7 @@ final class GatewayAddonApi implements AkashicVoiceChatApi {
         }
     }
 
-    @SuppressWarnings("removal")
     private static void rethrowFatal(Throwable failure) {
-        if (failure instanceof ThreadDeath threadDeath) throw threadDeath;
         if (failure instanceof VirtualMachineError vmError) throw vmError;
     }
 }

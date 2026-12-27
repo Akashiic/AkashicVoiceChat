@@ -20,7 +20,9 @@ import dev.akashic.voicechat.common.AkashicVoiceChatKeepAlivePacket;
 import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
 import dev.akashic.voicechat.common.AkashicVoiceChatSessionHandshakePackets;
 import dev.akashic.voicechat.common.AkashicVoiceChatSoundFramePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundResetPacket;
 import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
+import dev.akashic.voicechat.common.UdpSockets;
 import dev.akashic.voicechat.common.WireProtocol;
 import dev.akashic.voicechat.common.crypto.SessionCrypto;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
@@ -63,6 +65,7 @@ public final class VoiceServer {
     public synchronized void start() throws SocketException {
         if (running) return;
         socket = new DatagramSocket(port);
+        UdpSockets.enlargeBuffers(socket, UdpSockets.SERVER_BUFFER_BYTES);
         running = true;
 
         receiveThread = new Thread(this::receiveLoop, "AkashicVoiceChat-Voice-Recv");
@@ -142,8 +145,10 @@ public final class VoiceServer {
                 socket.receive(packet);
                 telemetry.received(packet.getLength());
                 handleDatagram(packet);
-            } catch (SocketException e) {
-                if (running) AkashicVoiceChat.LOG.warn("Voice socket error", e);
+            } catch (IOException e) {
+                if (!running || socket.isClosed()) return;
+                AkashicVoiceChat.LOG.warn("Voice socket error", e);
+                UdpSockets.pauseAfterFailure();
             } catch (Throwable t) {
                 if (running) AkashicVoiceChat.LOG.warn("Voice packet handling failed", t);
             }
@@ -476,6 +481,19 @@ public final class VoiceServer {
             closeConnection(previous, false);
         }
         connectionsByAddress.put(connection.remoteAddress, connection.playerId);
+        sendStreamReset(connection.playerId);
+    }
+
+    /**
+     * Runs on the receive thread, as every send does. A player who comes back counts frames from zero again, and
+     * whoever heard the old session would take the new frames for very late ones.
+     */
+    private void sendStreamReset(UUID speakerId) {
+        controlInnerBuffer.clear();
+        new AkashicVoiceChatSoundResetPacket(speakerId).write(controlInnerBuffer);
+        for (VoiceConnection listener : connections.values()) {
+            if (!listener.playerId.equals(speakerId)) sendEncrypted(listener, controlInnerBuffer);
+        }
     }
 
     private void handleMicFrame(AkashicVoiceChatMicFramePacket pkt, VoiceConnection senderConnection) {

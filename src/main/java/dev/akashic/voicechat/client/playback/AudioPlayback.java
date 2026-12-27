@@ -8,6 +8,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 
 import org.lwjgl.BufferUtils;
 import org.lwjgl.openal.AL10;
@@ -53,6 +54,7 @@ public final class AudioPlayback {
     private final SpeakerControls speakerControls = new SpeakerControls();
     private SpeakerControls.Snapshot appliedSpeakers = speakerControls.snapshot();
 
+    private static final long SUCCESSOR_PAUSE_NANOS = 500_000_000L;
     private static final int MAX_PENDING_TASKS = 64;
     private static final int FRAME_POOL_SIZE = 128;
     private static final long OUTPUT_HEALTH_POLL_NANOS = 500_000_000L;
@@ -85,7 +87,7 @@ public final class AudioPlayback {
         }
     }
 
-    private Thread thread;
+    private volatile Thread thread;
     private volatile boolean running;
     private volatile float maxDistance = 48f;
     private volatile float referenceDistance = 4f;
@@ -586,12 +588,13 @@ public final class AudioPlayback {
         thread.start();
     }
 
-    private void stopInternal() {
+    private synchronized void stopInternal() {
         running = false;
         if (thread != null) thread.interrupt();
     }
 
     private void loop() {
+        boolean handedOver = false;
         try {
             while (running) {
                 PlaybackFrame frame = pendingFrames.poll(10, TimeUnit.MILLISECONDS);
@@ -612,9 +615,30 @@ public final class AudioPlayback {
         } catch (InterruptedException ignored) {
             Thread.currentThread()
                 .interrupt();
+        } catch (OutOfMemoryError exhausted) {
+            handedOver = continueOnNewThread(exhausted);
         } finally {
-            OpenAlAccess.cleanup(this::shutdownOpenAl);
+            if (!handedOver) OpenAlAccess.cleanup(this::shutdownOpenAl);
         }
+    }
+
+    /**
+     * LWJGL 3 reports the full native stack of a thread as an OutOfMemoryError. It never empties again, so without a
+     * new
+     * thread, and its new stack, there would be no voice until the game restarts.
+     */
+    private synchronized boolean continueOnNewThread(OutOfMemoryError exhausted) {
+        if (!running) return false;
+        AkashicVoiceChat.LOG.warn("The voice output thread ran out of memory; another one takes over", exhausted);
+        Thread successor = new Thread(() -> {
+            // When the whole game is short of memory, this keeps threads from replacing each other in a rush.
+            LockSupport.parkNanos(SUCCESSOR_PAUSE_NANOS);
+            loop();
+        }, "AkashicVoiceChat-Audio");
+        successor.setDaemon(true);
+        thread = successor;
+        successor.start();
+        return true;
     }
 
     private void runCycle(PlaybackFrame frame) {

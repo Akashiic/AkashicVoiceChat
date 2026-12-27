@@ -6,6 +6,8 @@ Segure **X** para falar. O menu Jade abre com **O** por padrão. Em **Configura�
 
 **Voz sem picotes (27/12/2026):** a voz recebida agora toca no ritmo certo, com 60 a 100 ms de folga, e a ativação por voz e o aperte-para-falar não cortam mais o começo e o fim das palavras. O comando `/avstats` mostra os contadores no cliente. Testado só de forma automática; falta ouvir no jogo.
 
+**Revisão completa (27/12/2026):** todo o código foi lido e os erros encontrados foram corrigidos. Os principais: voz perdida em salas cheias pelo Gateway, jogador que ficava mudo para os outros depois de reconectar, tarefas que paravam até reiniciar o jogo, estalos com o ganho do microfone acima de 100% e grupos lidos enquanto mudavam. Configuração, teclas e grupos da época do nome AkashicVoice agora são trazidos sozinhos. Passou em todos os testes automáticos e num cliente e servidor reais no Java 21; falta testar com jogadores e microfones. A lista está no [CHANGELOG](../CHANGELOG.md).
+
 Para atualizar uma instalação existente, consulte o [guia de migração](MIGRATION.md). O histórico abaixo se refere ao RC7.
 
 **Data:** 2026-10-04 · **Estado:** release candidate **RC7**, sem versão estável, sem deploy de produção aprovado.

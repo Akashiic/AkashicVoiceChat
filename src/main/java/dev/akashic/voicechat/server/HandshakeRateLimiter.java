@@ -16,6 +16,8 @@ final class HandshakeRateLimiter {
     private static final int MAX_IP_BUCKETS = 4096;
     private static final long BUCKET_IDLE_NANOS = 60_000_000_000L;
     private static final long PRUNE_INTERVAL_NANOS = 10_000_000_000L;
+    /** With a full table every hello would walk all of it. */
+    private static final long FULL_PRUNE_INTERVAL_NANOS = 1_000_000_000L;
 
     private final Map<InetAddress, Bucket> buckets = new HashMap<>();
     private double globalTokens = GLOBAL_BURST;
@@ -30,7 +32,8 @@ final class HandshakeRateLimiter {
         refillGlobal(now);
         if (globalTokens < 1.0) return false;
 
-        if (now - lastPruneNanos >= PRUNE_INTERVAL_NANOS || buckets.size() >= MAX_IP_BUCKETS) {
+        long interval = buckets.size() >= MAX_IP_BUCKETS ? FULL_PRUNE_INTERVAL_NANOS : PRUNE_INTERVAL_NANOS;
+        if (now - lastPruneNanos >= interval) {
             prune(now);
             lastPruneNanos = now;
         }

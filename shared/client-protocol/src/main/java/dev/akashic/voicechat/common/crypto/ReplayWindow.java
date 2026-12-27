@@ -1,36 +1,37 @@
 package dev.akashic.voicechat.common.crypto;
 
+import java.util.Arrays;
+
+/**
+ * Accepts every packet counter once. One counter covers all the voices a receiver hears, so the window has to be wide:
+ * thirty voices are 1,500 packets per second, and 64 packets would already refuse a packet that is 43 ms late.
+ */
 public final class ReplayWindow {
 
-    public static final int WINDOW_BITS = 64;
+    public static final int WINDOW_BITS = 1_024;
+    private static final int COUNTER_MASK = WINDOW_BITS - 1;
 
+    // A ring: the bit of a counter is its remainder, so moving the window only clears the bits it passes.
+    private final long[] seen = new long[WINDOW_BITS / Long.SIZE];
     private long highest = -1L;
-    private long bitmap;
 
     public synchronized boolean canAccept(long counter) {
         if (counter < 0L) return false;
-        if (highest < 0L || counter > highest) return true;
-        long delta = highest - counter;
-        if (delta >= WINDOW_BITS) return false;
-        long bit = 1L << (int) delta;
-        return (bitmap & bit) == 0L;
+        if (counter > highest) return true;
+        return highest - counter < WINDOW_BITS && (seen[word(counter)] & bit(counter)) == 0L;
     }
 
     public synchronized boolean accept(long counter) {
         if (!canAccept(counter)) return false;
-        if (highest < 0L) {
-            highest = counter;
-            bitmap = 1L;
-            return true;
-        }
         if (counter > highest) {
-            long shift = counter - highest;
-            bitmap = shift >= WINDOW_BITS ? 1L : (bitmap << (int) shift) | 1L;
+            if (counter - highest >= WINDOW_BITS) {
+                Arrays.fill(seen, 0L);
+            } else {
+                for (long passed = highest + 1L; passed < counter; passed++) seen[word(passed)] &= ~bit(passed);
+            }
             highest = counter;
-            return true;
         }
-        int delta = (int) (highest - counter);
-        bitmap |= 1L << delta;
+        seen[word(counter)] |= bit(counter);
         return true;
     }
 
@@ -40,6 +41,14 @@ public final class ReplayWindow {
 
     public synchronized void reset() {
         highest = -1L;
-        bitmap = 0L;
+        Arrays.fill(seen, 0L);
+    }
+
+    private static int word(long counter) {
+        return (int) (counter & COUNTER_MASK) / Long.SIZE;
+    }
+
+    private static long bit(long counter) {
+        return 1L << counter;
     }
 }

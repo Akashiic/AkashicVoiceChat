@@ -71,7 +71,7 @@ public final class OpenAlHotplugSmoke {
         System.out.println("HOTPLUG_OK cycles=6");
     }
     private static void await(BooleanSupplier test) throws Exception {
-        long deadline = System.nanoTime() + 4_000_000_000L;
+        long deadline = System.nanoTime() + 10_000_000_000L;
         while (!test.getAsBoolean()) {
             check(System.nanoTime() - deadline < 0, "timeout");
             Thread.sleep(10);

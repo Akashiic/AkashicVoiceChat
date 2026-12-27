@@ -1,5 +1,6 @@
 package dev.akashic.voicechat.platform.velocity;
 
+import dev.akashic.voicechat.common.agent.OutboundQueue;
 import dev.akashic.voicechat.platform.agent.AgentMessage;
 import dev.akashic.voicechat.platform.agent.AgentSecureChannel;
 import dev.akashic.voicechat.platform.agent.AgentSocketHandshake;
@@ -88,8 +89,8 @@ class AgentHubTest {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
                 while (hub.droppedMediaFrames() == 0L && System.nanoTime() < deadline) Thread.sleep(10L);
                 assertTrue(hub.droppedMediaFrames() > 0L);
-                assertTrue(hub.queuedMediaMessages() <= 256);
-                assertTrue(hub.queuedControlMessages() <= 128);
+                assertTrue(hub.queuedMediaMessages() <= OutboundQueue.MAX_MEDIA);
+                assertTrue(hub.queuedControlMessages() <= OutboundQueue.MAX_CONTROL);
             }
         } finally {
             routes.close();

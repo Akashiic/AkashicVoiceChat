@@ -25,6 +25,15 @@ Legend - Evidence: LO = LIVE-OBSERVED, ST = STATIC, AU = AUTOMATED, none = no ev
 | 17 | RC7 output-health poll kills playback thread on LWJGL 3 | defect | high | LO (device, once) | F7 (H3) | blocks #12 |
 | 18 | No audio capture backend opens a microphone on device | defect | high | LO (device, 10/10) | F6 | blocks #12 |
 
+## Updates of 2026-12-27
+
+GitHub issues stay open until somebody confirms the change in the game.
+
+- **#6** fixed: the mod ships an empty, valid `glyphs/modern_fonts.json`. The format was read from NecroTempus 2.2.0, which logs one INFO line for it (STATIC).
+- **#7** the OpenAL buffers of a channel are bounded: a new one is made only when none can be reused, and at most eight are queued (STATIC). The audio thread also survives an `OutOfMemoryError` now, see #17.
+- **#8** the names inside a group message are bounded to 48 characters. The other items were not verified again.
+- **#17** the audio thread goes on in a new thread, with a new native stack, when LWJGL 3 reports `Out of stack space` (`PlaybackCleanupSmoke`, AUTOMATED). H3 was not reproduced: 23.2 million health polls on LWJGL 3.4.3 with lwjgl3ify 3.1.2 leaked nothing (AUTOMATED, null device). Which call filled the stack on the phone is unknown.
+
 ## Hypotheses carried by the issues (all unverified)
 
 - **H1** (#3): LWJGL 2.9.1 `AL.destroy()` resets AL/ALC/EFX native stubs, so calls between destroy and the next `AL.create()` raise `UnsatisfiedLinkError`.

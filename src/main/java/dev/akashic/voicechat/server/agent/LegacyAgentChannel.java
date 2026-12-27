@@ -1,5 +1,6 @@
 package dev.akashic.voicechat.server.agent;
 
+import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
@@ -8,12 +9,12 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
-import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
+import dev.akashic.voicechat.common.agent.OutboundQueue;
 import dev.akashic.voicechat.common.crypto.HandshakeProof;
 import dev.akashic.voicechat.common.crypto.SessionCrypto;
 import dev.akashic.voicechat.common.crypto.SessionKeys;
@@ -23,16 +24,13 @@ final class LegacyAgentChannel implements AutoCloseable {
     static final int HANDSHAKE_TIMEOUT_MILLIS = 5_000;
     static final int RUNTIME_READ_TIMEOUT_MILLIS = 20_000;
     private static final int MAX_RAW_BYTES = 512;
-    private static final int MAX_CONTROL_QUEUE = 128;
-    private static final int MAX_MEDIA_QUEUE = 256;
+    private static final int WRITE_BUFFER_BYTES = 16 * 1024;
 
     private final Socket socket;
     private final DataInputStream input;
     private final DataOutputStream output;
     private final SessionCrypto crypto;
-    private final Object outboundLock = new Object();
-    private final ArrayDeque<LegacyAgentWire.Outbound> controlQueue = new ArrayDeque<LegacyAgentWire.Outbound>();
-    private final ArrayDeque<LegacyAgentWire.Outbound> mediaQueue = new ArrayDeque<LegacyAgentWire.Outbound>();
+    private final OutboundQueue<LegacyAgentWire.Outbound> outbound;
     private final AtomicLong droppedMedia;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ByteBuffer plainSend = ByteBuffer.allocate(LegacyAgentWire.MAX_PLAINTEXT_BYTES);
@@ -47,15 +45,10 @@ final class LegacyAgentChannel implements AutoCloseable {
         this.crypto = crypto;
         if (droppedMedia == null) throw new IllegalArgumentException("droppedMedia");
         this.droppedMedia = droppedMedia;
+        this.outbound = new OutboundQueue<>(droppedMedia);
         this.input = new DataInputStream(socket.getInputStream());
-        this.output = new DataOutputStream(socket.getOutputStream());
-        this.writerThread = new Thread(new Runnable() {
-
-            @Override
-            public void run() {
-                writeLoop();
-            }
-        }, "AkashicVoiceChat-LegacyAgent-Writer");
+        this.output = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream(), WRITE_BUFFER_BYTES));
+        this.writerThread = new Thread(this::writeLoop, "AkashicVoiceChat-LegacyAgent-Writer");
         this.writerThread.setDaemon(true);
         this.writerThread.start();
     }
@@ -80,6 +73,7 @@ final class LegacyAgentChannel implements AutoCloseable {
         SessionCrypto sessionCrypto = null;
         byte[] clientProof = null;
         LegacyAgentWire.Challenge challenge = null;
+        LegacyAgentChannel channel = null;
         try {
             DataInputStream in = new DataInputStream(socket.getInputStream());
             DataOutputStream out = new DataOutputStream(socket.getOutputStream());
@@ -106,17 +100,18 @@ final class LegacyAgentChannel implements AutoCloseable {
             writeRaw(out, response);
             Arrays.fill(clientProof, (byte) 0);
 
-            LegacyAgentChannel channel = new LegacyAgentChannel(socket, sessionCrypto, droppedMedia);
+            channel = new LegacyAgentChannel(socket, sessionCrypto, droppedMedia);
             sessionCrypto = null;
             LegacyAgentWire.Inbound ready = channel.receive();
             if (ready == null || ready.type != LegacyAgentWire.READY) {
-                channel.close();
                 throw new IOException("agent gateway did not send READY");
             }
             socket.setSoTimeout(RUNTIME_READ_TIMEOUT_MILLIS);
             return channel;
         } catch (IOException | RuntimeException failure) {
             if (sessionCrypto != null) sessionCrypto.close();
+            // Also ends its writer thread, which would otherwise wait forever after each failed attempt.
+            if (channel != null) channel.close();
             try {
                 socket.close();
             } catch (IOException ignored) {}
@@ -138,7 +133,10 @@ final class LegacyAgentChannel implements AutoCloseable {
 
     boolean send(LegacyAgentWire.Outbound message) {
         if (message == null || !isOpen()) return false;
-        return message.media() ? enqueueMedia(message) : enqueueControl(message);
+        if (message.media()) return outbound.offerMedia(message, message.audio(), System.nanoTime());
+        if (outbound.offerControl(message)) return true;
+        close();
+        return false;
     }
 
     long droppedMediaFrames() {
@@ -146,63 +144,31 @@ final class LegacyAgentChannel implements AutoCloseable {
     }
 
     int queuedMediaMessages() {
-        synchronized (outboundLock) {
-            return mediaQueue.size();
-        }
+        return outbound.mediaSize();
     }
 
     int queuedControlMessages() {
-        synchronized (outboundLock) {
-            return controlQueue.size();
-        }
-    }
-
-    private boolean enqueueControl(LegacyAgentWire.Outbound message) {
-        synchronized (outboundLock) {
-            if (closed.get()) return false;
-            if (controlQueue.size() >= MAX_CONTROL_QUEUE) {
-                close();
-                return false;
-            }
-            controlQueue.addLast(message);
-            outboundLock.notifyAll();
-            return true;
-        }
-    }
-
-    private boolean enqueueMedia(LegacyAgentWire.Outbound message) {
-        synchronized (outboundLock) {
-            if (closed.get()) return false;
-            if (mediaQueue.size() >= MAX_MEDIA_QUEUE) {
-                mediaQueue.pollFirst();
-                droppedMedia.incrementAndGet();
-            }
-            mediaQueue.addLast(message);
-            outboundLock.notifyAll();
-            return true;
-        }
+        return outbound.controlSize();
     }
 
     private void writeLoop() {
         try {
             while (isOpen()) {
-                LegacyAgentWire.Outbound message = takeOutbound();
+                LegacyAgentWire.Outbound message = outbound.poll(System.nanoTime());
+                if (message == null) {
+                    // Nothing else is ready: send what was gathered, then wait.
+                    output.flush();
+                    message = outbound.take();
+                }
                 if (message == null || !writeNow(message)) return;
             }
         } catch (InterruptedException ignored) {
             Thread.currentThread()
                 .interrupt();
+        } catch (IOException disconnected) {
+            // The reader reports the lost link.
         } finally {
             close();
-        }
-    }
-
-    private LegacyAgentWire.Outbound takeOutbound() throws InterruptedException {
-        synchronized (outboundLock) {
-            while (!closed.get() && controlQueue.isEmpty() && mediaQueue.isEmpty()) outboundLock.wait();
-            if (closed.get()) return null;
-            LegacyAgentWire.Outbound control = controlQueue.pollFirst();
-            return control != null ? control : mediaQueue.pollFirst();
         }
     }
 
@@ -218,7 +184,6 @@ final class LegacyAgentChannel implements AutoCloseable {
             if (length <= 0 || length > LegacyAgentWire.MAX_ENCRYPTED_BYTES) return false;
             output.writeInt(length);
             output.write(encryptedSend.array(), encryptedSend.arrayOffset(), length);
-            output.flush();
             return true;
         } catch (IOException | RuntimeException failure) {
             return false;
@@ -262,11 +227,7 @@ final class LegacyAgentChannel implements AutoCloseable {
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
-        synchronized (outboundLock) {
-            controlQueue.clear();
-            mediaQueue.clear();
-            outboundLock.notifyAll();
-        }
+        outbound.close();
         crypto.close();
         Arrays.fill(receiveFrame, (byte) 0);
         try {

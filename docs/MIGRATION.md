@@ -17,6 +17,10 @@ Esta versão muda o canal Forge para `AkashicVoiceChat` e os contextos usados pa
 | Permissões, inclusive negações explícitas | `akashicvoice.*` | Mesmo sufixo sob `akashicvoicechat.*` |
 | Teclas personalizadas em `options.txt` | `key.akashicvoice.` | `key.akashicvoicechat.` |
 
+O mod Forge traz sozinho a configuração, os grupos e as teclas quando os novos ainda não existem, e não altera os arquivos antigos. Nesses três casos a cópia manual só é necessária para trocar dados que já existem no destino. Velocity, Paper e permissões continuam manuais.
+
+`serverMode` aceita agora maiúsculas e espaços. Um servidor que tinha `Agent` escrito assim abria o modo direto por engano e passa a usar o Gateway.
+
 Recompile os addons com a [API atual](ADDON_API.md). A raiz Java passou de `dev.akashic.voice` para `dev.akashic.voicechat`. O subpacote redundante `.voice` foi removido. Os packets Forge ficam em `network.packets` e os de voz em `common`. As classes de packets agora têm o prefixo `AkashicVoiceChat`. O ID do Gateway é `akashicvoicechatgateway` e o ID da extensão Simple Voice Chat é `akashicvoicechat_bridge`. Mantenha a dependência externa `voicechat` no Paper.
 
 ## Verificação e reversão

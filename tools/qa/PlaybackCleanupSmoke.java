@@ -20,6 +20,7 @@ public final class PlaybackCleanupSmoke {
         run("linkage_failure_is_isolated", PlaybackCleanupSmoke::linkage);
         run("shutdown_rejects_new_frames", PlaybackCleanupSmoke::shutdown);
         run("fatal_vm_error_is_not_swallowed", PlaybackCleanupSmoke::fatal);
+        run("out_of_memory_moves_playback_to_a_new_thread", PlaybackCleanupSmoke::successor);
         System.out.println("PLAYBACK_CLEANUP_RESULT passed="+passed+" failed="+failed);
         if (failed != 0) throw new AssertionError("playback cleanup regressions="+failed);
     }
@@ -71,6 +72,25 @@ public final class PlaybackCleanupSmoke {
             f.output.retireStream(A,1);
             try { call(f.output,"reconcileRetiredChannels"); throw new AssertionError("fatal VM error hidden"); }
             catch (OutOfMemoryError expected) { check("synthetic-fatal".equals(expected.getMessage()),"wrong fatal error"); }
+        }
+    }
+    /** Issue 17: LWJGL reports the full native stack of one thread as an OutOfMemoryError. */
+    static void successor() throws Exception {
+        try (Fixture f = new Fixture()) {
+            Field queue=AudioPlayback.class.getDeclaredField("pendingFrames");queue.setAccessible(true);
+            Set<Thread> pollers=Collections.synchronizedSet(new LinkedHashSet<Thread>());
+            java.util.concurrent.CountDownLatch goesOn=new java.util.concurrent.CountDownLatch(3);
+            queue.set(f.output,new java.util.concurrent.ArrayBlockingQueue<PlaybackFrame>(128) {
+                @Override public PlaybackFrame poll(long time,java.util.concurrent.TimeUnit unit) throws InterruptedException {
+                    if(pollers.add(Thread.currentThread())&&pollers.size()==1) throw new OutOfMemoryError("Out of stack space.");
+                    goesOn.countDown(); return super.poll(time,unit);
+                }
+            });
+            call(f.output,"startInternal");
+            check(goesOn.await(5,java.util.concurrent.TimeUnit.SECONDS),"no thread took over");
+            check(pollers.size()==2,"expected exactly one successor");
+            call(f.output,"stopInternal");
+            for(Thread thread:pollers){thread.join(3000);check(!thread.isAlive(),"audio thread outlived stop");}
         }
     }
     static Object field(Object object,String name) throws Exception {

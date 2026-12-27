@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 ## [Unreleased]
 
 ### Fixed
+Full audit of client, server, network, groups, configuration, screens and Gateway (2026-12-27). Evidence: AUTOMATED (67 QA programs of the mod, 156 platform tests), plus a client and a server on Java 21 that authenticated. With players: to be checked.
+- **Gateway and agent links.** A burst no longer overflows the queue of 256 messages and loses voice. One frame becomes one message per listener, so 17 players talking at once are 272 messages every 20 ms. More than 128 players on one backend no longer close and reopen the link forever. Audio older than half a second is dropped instead of delaying what is said now, and resets are never dropped. A failed connection attempt no longer leaves a thread behind.
+- **Mute after reconnecting.** The server announces a player who reconnects, and a listener who misses it recognizes the new session after four packets. Before, that player could stay unheard until the old frame number was reached again.
+- **Threads that ended for the whole session.** A closed session no longer ends the thread that sends keepalives and plays voices, one socket error no longer ends the Gateway's receive loop, and a full LWJGL 3 stack no longer ends the audio thread (#17).
+- **Lost packets.** The replay window is 1,024 packets instead of 64, which refused valid packets 43 ms late with thirty voices. The UDP buffers of client, server and Gateway hold a burst.
+- **Microphone.** A gain above 1 is limited instead of cut off, which was heard as crackling. JavaSound frames leave as soon as they are complete instead of late and in pairs, and the device buffer survives a pause of 240 ms. A microphone that fails to open is closed.
+- **Groups.** Who shares a group is read from an immutable index. The UDP thread used to walk lists that the server thread was changing. A group whose owner leaves gets a new owner. Names lose control characters and color codes and hold 48 characters at most. The roster of a player who logs out is up to date, and offline members show their name.
+- **Configuration.** Values outside the limits, unknown words, capital letters and spaces no longer turn into broken settings. Saving no longer erases the comments of the file.
+- **Bootstrap.** A client on a server without the mod asks less and less often, and a failed connection is tried again.
+- The missing `modern_fonts.json` that NecroTempus reported on every launch (#6).
 - Incoming voice is now played on a clock instead of one packet per packet received. The jitter buffer had no real cushion, so uneven arrival was heard as stutter, and every talk spurt had a short gap near its end. Each talker now starts after 60 to 100 ms of prebuffer, depending on measured jitter; a backlog left by a network stall is trimmed. Evidence: AUTOMATED (synthetic network); in game: to be checked.
 - Voice activation no longer clips the beginnings and ends of words, and releasing push to talk no longer drops the last syllable. New client keys `voiceActivationTailMs=400`, `voiceActivationPreRollMs=40` (adds that much delay in voice activation) and `pttReleaseTailMs=100`; 0 in all three restores the old behavior. Mute, mode change and reconnect still cut the microphone at once. Existing keys are unchanged. Evidence: AUTOMATED; in game: to be checked.
 - A client without a working microphone tried to open one every three seconds for the whole session. Each OpenAL attempt held Minecraft's sound lock, so a slow driver could freeze the game again and again. The search now waits 3 to 60 seconds between attempts, and a failed OpenAL attempt pauses OpenAL for 2 to 10 minutes. Evidence: AUTOMATED with scripted devices; the reported computer has not tested this build.
@@ -19,6 +29,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 - AkashicVoiceChat now uses `dev.akashic.voicechat`, branded packets and JARs, new plugin IDs, and a shared channel and authentication namespace. Follow the [migration guide](docs/MIGRATION.md) for the coordinated upgrade.
 
 ### Added
+- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - `/avstats`, a client command with playback counters in total and per talker: frames played, concealed, late, dropped to catch up, duplicates, resyncs, interruptions, buffer and jitter.
 - GitHub Actions builds the mod and the platform modules and runs every QA program on each pull request.
 - Repository consolidation (2026-10-04): upstream ProxyChat history completed, uncommitted active tree snapshotted (`ee8920f`), RC7 source imported (`26023d4`), evidence archive (`docs/evidence/`), operator tooling (`tools/homologation/rc7-v3.8/`), project documentation, issue register.
@@ -33,6 +44,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 ## [RC7] — 2026-09-17 — `AV-PREMIUM-HARDENING-RC7-20260917-58` — `c0f9d86c…`
 Installed in the Technic client. Automated gates PASS; live gates open.
 ### Added
+- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - Acoustic routing policy: environmental EFX only on positional proximity voice; group and radio stay dry.
 - OpenAL output-health state machine: `ALC_EXT_disconnect` / default-device change detection, UNAVAILABLE debounce, bound/default-device migration guard, voice-owned retry.
 ### Changed
@@ -40,6 +52,7 @@ Installed in the Technic client. Automated gates PASS; live gates open.
 
 ## [RC6] — 2026-09-17 — `AV-PREMIUM-COMPLETION-RC6-20260917-58` — `aaa7294d…`
 ### Added
+- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - Environmental acoustics (OUTDOOR / ROOM / CAVE / UNDERWATER) with OpenAL EFX and hysteresis.
 - Talking nametag suffix aligned with vanilla normal/sneak/sleep nameplates.
 - Raw keyboard/mouse PTT path with immediate local indicator (120 ms residual window).
@@ -47,12 +60,14 @@ Installed in the Technic client. Automated gates PASS; live gates open.
 
 ## [RC5] — 2026-09-17 — `AV-LEGACY-AGENT-OBSERVABILITY-RC5-20260917-47` — `6fab0865…`
 ### Added
+- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - Cumulative Legacy Agent media-drop telemetry across reconnects, exposed through `/avdebug`.
 - Canary evidence engine, status parsers, guarded install/rollback tooling (v2.1 → v3.7).
 Real-client runtime evidence recorded on this build (CLIENT59–62).
 
 ## [RC4] — 2026-09-16 — `AV-LEGACY-AGENT-RC4-20260916-46` — `8e5a6fe5…`
 ### Added
+- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - Fail-closed Legacy Forge/Crucible Agent mode and operational/debug readiness.
 
 ## [RC1–RC3] — 2026-09-15/16 — `e38cfe33…`
@@ -60,6 +75,7 @@ Sealed packaging of the CLIENT44 baseline (logical NAT rebind lifecycle, ~95 % p
 
 ## Checkpoints between 022dc1f and RC1 (2026-09-13 → 09-15)
 ### Added
+- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - Explicit session UUIDs with session-bound AEAD; MTU ≤ 1200 (CLIENT19–22).
 - Persistent Gateway moderation `/avvoice`; public Addon API v1; cross-server radio `/avradio` (CLIENT23–25).
 - Quality presets and live bitrate; speaker panel; touch/hold-to-talk; per-source voice gain (CLIENT11–17).
