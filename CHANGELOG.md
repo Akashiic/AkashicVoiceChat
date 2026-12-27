@@ -50,6 +50,7 @@ Open issues of the register (2026-12-27). Evidence: AUTOMATED, plus a developmen
 - Every jar knows its source (#2): the hash of the exact source tree, uncommitted files included, and the date of the commit are in the start log, `/avdebug` and `/avstats`, and in `akashicvoicechat-build.properties` inside the jar. `-PrequireClean` refuses to build changed sources; the CI uses it.
 - Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - `client.distanceCurve`: `natural` (default, the loudness by distance the mod always had) or `clear` (distant speech stays louder).
+- Lost voice packets are recovered. While a connection loses packets, its receiver asks for earlier frames to be repeated inside later packets, and they are played in their place without added delay. A connection without loss sends exactly what it sent before. Client, direct server and Gateway negotiate it; old and new versions still work together. New key `voice.lossRecovery=true`. `/avstats` shows recovered frames and the measured loss. Evidence: AUTOMATED (5 % isolated loss: 4.93 % of the frames missing before, 0.01 % after, synthetic network); in game: to be checked. See [loss recovery](docs/LOSS_RECOVERY.md).
 - `/avstats`, a client command with playback counters in total and per talker: frames played, concealed, late, dropped to catch up, duplicates, resyncs, interruptions, buffer and jitter.
 - GitHub Actions builds the mod and the platform modules and runs every QA program on each pull request.
 - Walls soften the voices behind them (`voiceOcclusion`), with a cap that keeps speech understandable. Speakers under water sound muffled too.
@@ -63,6 +64,7 @@ Open issues of the register (2026-12-27). Evidence: AUTOMATED, plus a developmen
 - Shared version label across RC builds (#2).
 - Android device runs: no capture backend could open a microphone (#18); RC7 output-health poll can kill the playback thread on an LWJGL 3 runtime (`MemoryStack` overflow) (#17).
 - Closed on 2026-12-27: #7 (code audit, the playback buffer pool is bounded) and #15 (CI builds and tests committed source).
+- Closed on 2026-12-27: #2, #4 and #8 (PR 30) and #6 (PR 27).
 
 ## [RC7] — 2026-09-17 — `AV-PREMIUM-HARDENING-RC7-20260917-58` — `c0f9d86c…`
 Installed in the Technic client. Automated gates PASS; live gates open.

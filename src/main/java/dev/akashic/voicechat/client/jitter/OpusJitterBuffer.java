@@ -31,6 +31,20 @@ public final class OpusJitterBuffer {
         boolean whispering;
         boolean occupied;
 
+        private void fill(int sequence, boolean spatial, float x, float y, float z, float maxDistance,
+            boolean whispering, byte[] source, int offset, int length) {
+            System.arraycopy(source, offset, payload, 0, length);
+            this.sequence = sequence;
+            this.length = length;
+            this.spatial = spatial;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.maxDistance = maxDistance;
+            this.whispering = whispering;
+            occupied = true;
+        }
+
         public int sequence() {
             return sequence;
         }
@@ -88,6 +102,7 @@ public final class OpusJitterBuffer {
     private long duplicateCount;
     private long lateCount;
     private long missingCount;
+    private long recoveredCount;
     private long resyncCount;
 
     public OpusJitterBuffer() {
@@ -159,18 +174,36 @@ public final class OpusJitterBuffer {
             slot = slots[sequence & mask];
         }
 
-        System.arraycopy(payload, offset, slot.payload, 0, length);
-        slot.sequence = sequence;
-        slot.length = length;
-        slot.spatial = spatial;
-        slot.x = x;
-        slot.y = y;
-        slot.z = z;
-        slot.maxDistance = maxDistance;
-        slot.whispering = whispering;
-        slot.occupied = true;
+        slot.fill(sequence, spatial, x, y, z, maxDistance, whispering, payload, offset, length);
         if (sequence - highestSequence > 0) highestSequence = sequence;
         observeArrival(sequence, nowNanos);
+        return true;
+    }
+
+    /**
+     * Offers a frame that a later packet repeats. It fills a gap or does nothing: it is no sign of a late packet, a new
+     * session or uneven arrival.
+     */
+    public synchronized boolean offerRepeated(int sequence, boolean spatial, float x, float y, float z,
+        float maxDistance, boolean whispering, byte[] payload, int offset, int length) {
+        if (length <= 0 || length > AudioFormatSpec.MAX_OPUS_PAYLOAD
+            || offset < 0
+            || offset + length > payload.length) {
+            return false;
+        }
+        if (!initialized) {
+            // The first packet of this talker was lost, and this is the frame it carried.
+            initialized = true;
+            expectedSequence = sequence;
+            highestSequence = sequence;
+        }
+        int fromExpected = sequence - expectedSequence;
+        if (fromExpected < 0 || fromExpected >= slots.length) return false;
+        Slot slot = slots[sequence & mask];
+        if (slot.occupied) return false;
+        slot.fill(sequence, spatial, x, y, z, maxDistance, whispering, payload, offset, length);
+        if (sequence - highestSequence > 0) highestSequence = sequence;
+        recoveredCount++;
         return true;
     }
 
@@ -237,6 +270,10 @@ public final class OpusJitterBuffer {
 
     public synchronized long missingCount() {
         return missingCount;
+    }
+
+    public synchronized long recoveredCount() {
+        return recoveredCount;
     }
 
     public synchronized long resyncCount() {

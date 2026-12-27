@@ -16,6 +16,10 @@ import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
 import dev.akashic.voicechat.common.UdpSockets;
 import dev.akashic.voicechat.common.WireProtocol;
 import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.recovery.LinkRecovery;
+import dev.akashic.voicechat.common.recovery.RepeatRequestPacket;
+import dev.akashic.voicechat.common.recovery.RepeatedFrame;
+import dev.akashic.voicechat.common.recovery.RepeatedFramesPacket;
 import dev.akashic.voicechat.common.codec.AudioFormatSpec;
 
 import java.io.IOException;
@@ -223,7 +227,10 @@ final class GatewayUdpServer implements AutoCloseable {
         switch (type) {
             case AkashicVoiceChatWirePacketType.KEEPALIVE -> {
                 AkashicVoiceChatKeepAlivePacket keepAlive = AkashicVoiceChatKeepAlivePacket.read(buf);
-                if (keepAlive != null) connection.sendKeepAlive(socket, keepAlive.timestamp);
+                if (keepAlive != null) {
+                    connection.sendKeepAlive(socket, keepAlive.timestamp);
+                    connection.sendRepeatRequest(socket);
+                }
             }
             case AkashicVoiceChatWirePacketType.CAPABILITIES -> {
                 int features = VoiceCapabilities.read(buf);
@@ -231,10 +238,19 @@ final class GatewayUdpServer implements AutoCloseable {
             }
             case AkashicVoiceChatWirePacketType.MIC_FRAME -> {
                 AkashicVoiceChatMicFramePacket mic = AkashicVoiceChatMicFramePacket.read(buf);
-                if (mic == null) return;
-                byte[] opus = Arrays.copyOfRange(
-                    mic.opusData, mic.opusOffset, mic.opusOffset + mic.opusLength);
-                notifyMicFrame(connection, Integer.toUnsignedLong(mic.sequence), opus);
+                if (mic != null) receiveMicFrames(connection, mic, List.of());
+            }
+            case AkashicVoiceChatWirePacketType.REPEATED_FRAMES -> {
+                if (connection.recovery() == null) return;
+                List<RepeatedFrame> repeated = RepeatedFramesPacket.read(buf);
+                if (repeated == null || buf.get() != AkashicVoiceChatWirePacketType.MIC_FRAME) return;
+                AkashicVoiceChatMicFramePacket mic = AkashicVoiceChatMicFramePacket.read(buf);
+                if (mic != null) receiveMicFrames(connection, mic, repeated);
+            }
+            case AkashicVoiceChatWirePacketType.REPEAT_REQUEST -> {
+                LinkRecovery recovery = connection.recovery();
+                int frames = RepeatRequestPacket.read(buf);
+                if (recovery != null && frames > 0) recovery.outgoing().request(frames, System.nanoTime());
             }
             case AkashicVoiceChatWirePacketType.DISCONNECT -> {
                 if (!buf.hasRemaining()) removeConnection(connection);
@@ -243,6 +259,25 @@ final class GatewayUdpServer implements AutoCloseable {
                 // Unknown inner packets are ignored under the authenticated session.
             }
         }
+    }
+
+    /** Passes on the frames that this packet brings and that have not come before, oldest first. */
+    private void receiveMicFrames(GatewayVoiceConnection connection, AkashicVoiceChatMicFramePacket mic,
+                                  List<RepeatedFrame> repeated) {
+        LinkRecovery recovery = connection.recovery();
+        for (RepeatedFrame frame : repeated) {
+            AkashicVoiceChatMicFramePacket earlier = mic.repeated(frame);
+            // A recovered frame counts like a packet of its own, so repeating is no way around the limit.
+            if (recovery.micFrames().accept(earlier.sequence) && connection.allowInboundDatagram(earlier.opusLength)) {
+                notifyMicFrame(connection, earlier);
+            }
+        }
+        if (recovery == null || recovery.micFrames().accept(mic.sequence)) notifyMicFrame(connection, mic);
+    }
+
+    private void notifyMicFrame(GatewayVoiceConnection connection, AkashicVoiceChatMicFramePacket mic) {
+        byte[] opus = Arrays.copyOfRange(mic.opusData, mic.opusOffset, mic.opusOffset + mic.opusLength);
+        notifyMicFrame(connection, Integer.toUnsignedLong(mic.sequence), opus);
     }
 
     private void handleHello(AkashicVoiceChatHandshakePackets.Hello hello, SocketAddress remote) {

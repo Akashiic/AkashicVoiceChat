@@ -5,7 +5,9 @@ import java.nio.ByteBuffer;
 /** Optional features offered only inside an authenticated UDP envelope. */
 public final class VoiceCapabilities {
     public static final int STREAM_EPOCHS = 1;
-    public static final int SUPPORTED = STREAM_EPOCHS;
+    /** Repeats earlier voice frames in later packets while the receiver reports loss. */
+    public static final int FRAME_RECOVERY = 2;
+    public static final int SUPPORTED = STREAM_EPOCHS | FRAME_RECOVERY;
     private VoiceCapabilities() {}
 
     public static int read(ByteBuffer buffer) {

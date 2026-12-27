@@ -58,6 +58,10 @@ The direction and loudness of proximity voices were rewritten: per-frame head po
 - Noise reduction (RNNoise 0.2 ported to Java, no native library), automatic gain in front of the existing limiter, a microphone test that plays the processed voice, and volume and mute per player that survive the session. Contract, defaults and measurements: [`MICROPHONE.md`](MICROPHONE.md).
 - AUTOMATED only: `MicEnhancerSmoke`, `MicTestLoopSmoke`, `SpeakerPreferencesSmoke`, new cases in `ConfigCompatibilitySmoke`, and a comparison of the port with the C library. No real microphone and no session with players.
 
+## Loss recovery (2026-12-27)
+
+A connection that loses packets gets earlier frames repeated inside later packets, negotiated and only while loss is measured. Contract, measurements and limits: [`LOSS_RECOVERY.md`](LOSS_RECOVERY.md). Evidence: AUTOMATED (`LossRecoverySmoke`, `LossRecoveryServerSmoke`, `RecoveryProtocolSmoke`, new cases in `EpochClientFlowSmoke`, `GatewayLossRecoveryTest`), including clients without the feature. Not done: a real lossy connection, with players.
+
 ## 1. Evidence grading used throughout
 
 | Grade | Meaning |
@@ -96,7 +100,8 @@ Status words follow `docs/ROADMAP_STATUS_20260917.md`: DONE (implemented and gat
 | Codec (native libopus + Concentus, strict/auto/java) | DONE | AUTOMATED |
 | Capture (JavaSound / OpenAL Capture, recovery, retry) | QUALIFIED | AUTOMATED + LIVE-OBSERVED (OpenAL Capture, 203 mic starts) |
 | Jitter / PLC / reorder | QUALIFIED | AUTOMATED (16,000 frame positions under loss/reorder) |
-| In-band Opus FEC | DEFERRED-VNEXT | not claimed |
+| In-band Opus FEC | DEFERRED-VNEXT | not claimed; [frame repetition](LOSS_RECOVERY.md) covers isolated losses |
+| Loss recovery by repeated frames, on demand | DONE | AUTOMATED (synthetic loss) |
 | Noise reduction / AGC / limiter | AUTOMATED | on by default, can be switched off, a chosen gain is kept; see [`MICROPHONE.md`](MICROPHONE.md). The listening test of G3 is still open |
 | Speaker panel, quality presets, live bitrate, touch PTT | DONE | AUTOMATED (touch needs real device) |
 | Environmental acoustics ([measured room reverb, water, walls](ENVIRONMENTAL_ACOUSTICS.md); replaces the RC7 OUTDOOR/ROOM/CAVE/UNDERWATER presets) | DONE (automated) | AUTOMATED; not heard in game yet. **Field logs show EFX probe failures after sound reload** (issue register #3) |

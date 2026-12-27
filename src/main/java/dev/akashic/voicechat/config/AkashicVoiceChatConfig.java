@@ -26,6 +26,7 @@ public final class AkashicVoiceChatConfig {
     public static final String DEFAULT_ACTIVATION_MODE = "ptt";
     public static final double DEFAULT_THRESHOLD_DB = -50.0;
     public static final boolean DEFAULT_DEBUG_SELF_ECHO = false;
+    public static final boolean DEFAULT_LOSS_RECOVERY = true;
     public static final double DEFAULT_PLAYBACK_VOLUME = 1.0; // shown as 100% - applied to voice sources only
     public static final double DEFAULT_MIC_AMPLIFICATION = 1.0;
     public static final int DEFAULT_VOICE_TAIL_MS = 400;
@@ -63,6 +64,7 @@ public final class AkashicVoiceChatConfig {
     private static volatile String activationMode = DEFAULT_ACTIVATION_MODE;
     private static volatile double thresholdDb = DEFAULT_THRESHOLD_DB;
     private static volatile boolean debugSelfEcho = DEFAULT_DEBUG_SELF_ECHO;
+    private static volatile boolean lossRecovery = DEFAULT_LOSS_RECOVERY;
     private static volatile double playbackVolume = DEFAULT_PLAYBACK_VOLUME;
     private static volatile double micAmplification = DEFAULT_MIC_AMPLIFICATION;
     private static volatile int voiceTailMillis = DEFAULT_VOICE_TAIL_MS;
@@ -162,6 +164,11 @@ public final class AkashicVoiceChatConfig {
             "voice",
             DEFAULT_DEBUG_SELF_ECHO,
             "If true, the server echoes mic frames back to the sender. Solo-testing only — turn off in production.");
+        lossRecovery = cfg.getBoolean(
+            "lossRecovery",
+            "voice",
+            DEFAULT_LOSS_RECOVERY,
+            "Repeat voice frames while a connection is losing packets, so that lost ones are not heard. Uses more bandwidth only on that connection. Works when client and server both allow it.");
 
         activationMode = choice(
             "client",
@@ -459,6 +466,10 @@ public final class AkashicVoiceChatConfig {
 
     public static boolean debugSelfEcho() {
         return debugSelfEcho;
+    }
+
+    public static boolean lossRecovery() {
+        return lossRecovery;
     }
 
     public static double playbackVolume() {
