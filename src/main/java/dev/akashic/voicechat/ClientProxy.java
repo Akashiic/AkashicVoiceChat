@@ -3,7 +3,6 @@ package dev.akashic.voicechat;
 import java.io.File;
 
 import net.minecraft.client.Minecraft;
-
 import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.common.MinecraftForge;
 
