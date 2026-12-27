@@ -4,6 +4,9 @@ import java.io.File;
 
 import net.minecraftforge.common.config.Configuration;
 
+import dev.akashic.voicechat.client.acoustics.AcousticEngine;
+import dev.akashic.voicechat.client.acoustics.AcousticIntensity;
+
 public final class AkashicVoiceChatConfig {
 
     public static final int DEFAULT_VOICE_PORT = 24454;
@@ -27,11 +30,14 @@ public final class AkashicVoiceChatConfig {
     public static final boolean DEFAULT_NOISE_SUPPRESSION = false;
     public static final String DEFAULT_AUDIO_3D_MODE = "normal";
     public static final double DEFAULT_REFERENCE_DISTANCE = 4.0;
+    public static final String DEFAULT_DISTANCE_CURVE = "natural";
     public static final String DEFAULT_SELECTED_MIC_MIXER = "";
     public static final String DEFAULT_SELECTED_SPEAKER_MIXER = "";
     public static final boolean DEFAULT_FIRST_RUN_COMPLETE = false;
     public static final boolean DEFAULT_SHOW_SPEAKER_INDICATORS = true;
     public static final boolean DEFAULT_ENVIRONMENTAL_ACOUSTICS = true;
+    public static final String DEFAULT_ACOUSTIC_INTENSITY = AcousticIntensity.NATURAL.key();
+    public static final boolean DEFAULT_VOICE_OCCLUSION = true;
 
     private static Configuration cfg;
 
@@ -57,11 +63,15 @@ public final class AkashicVoiceChatConfig {
     private static boolean geloIcons;
     private static String audio3dMode = DEFAULT_AUDIO_3D_MODE;
     private static double referenceDistance = DEFAULT_REFERENCE_DISTANCE;
+    private static String distanceCurve = DEFAULT_DISTANCE_CURVE;
     private static String selectedMicMixer = DEFAULT_SELECTED_MIC_MIXER;
     private static String selectedSpeakerMixer = DEFAULT_SELECTED_SPEAKER_MIXER;
     private static boolean firstRunComplete = DEFAULT_FIRST_RUN_COMPLETE;
     private static boolean showSpeakerIndicators = DEFAULT_SHOW_SPEAKER_INDICATORS;
     private static volatile boolean environmentalAcoustics = DEFAULT_ENVIRONMENTAL_ACOUSTICS;
+    private static volatile AcousticEngine.Settings acousticSettings = new AcousticEngine.Settings(
+        AcousticIntensity.NATURAL,
+        DEFAULT_VOICE_OCCLUSION);
 
     private AkashicVoiceChatConfig() {}
 
@@ -215,6 +225,12 @@ public final class AkashicVoiceChatConfig {
                 1.0,
                 64.0)
             .getDouble();
+        distanceCurve = cfg.getString(
+            "distanceCurve",
+            "client",
+            DEFAULT_DISTANCE_CURVE,
+            "How voices get quieter beyond referenceDistance: natural (6 dB per doubling) | clear (4 dB per doubling, distant speech stays louder).",
+            new String[] { "natural", "clear" });
 
         selectedMicMixer = cfg.getString(
             "selectedMicMixer",
@@ -245,7 +261,19 @@ public final class AkashicVoiceChatConfig {
             "environmentalAcoustics",
             "client",
             DEFAULT_ENVIRONMENTAL_ACOUSTICS,
-            "Apply room/cave reverb and underwater filtering when OpenAL EFX is available.");
+            "Let the surroundings shape nearby voices: reverb in large closed spaces, muffling under water and behind walls. Needs OpenAL EFX.");
+        acousticSettings = new AcousticEngine.Settings(
+            AcousticIntensity.parse(
+                cfg.getString(
+                    "acousticIntensity",
+                    "client",
+                    DEFAULT_ACOUSTIC_INTENSITY,
+                    "How strong the reverb of large closed spaces is: subtle, natural or cinematic. Small rooms and open air always stay dry.")),
+            cfg.getBoolean(
+                "voiceOcclusion",
+                "client",
+                DEFAULT_VOICE_OCCLUSION,
+                "Soften voices that come through walls. They always stay understandable."));
 
         if (cfg.hasChanged()) {
             cfg.save();
@@ -293,6 +321,8 @@ public final class AkashicVoiceChatConfig {
             .set(audio3dMode);
         cfg.get("client", "referenceDistance", DEFAULT_REFERENCE_DISTANCE)
             .set(referenceDistance);
+        cfg.get("client", "distanceCurve", DEFAULT_DISTANCE_CURVE)
+            .set(distanceCurve);
         cfg.get("client", "selectedMicMixer", DEFAULT_SELECTED_MIC_MIXER)
             .set(selectedMicMixer);
         cfg.get("client", "selectedSpeakerMixer", DEFAULT_SELECTED_SPEAKER_MIXER)
@@ -303,6 +333,12 @@ public final class AkashicVoiceChatConfig {
             .set(showSpeakerIndicators);
         cfg.get("client", "environmentalAcoustics", DEFAULT_ENVIRONMENTAL_ACOUSTICS)
             .set(environmentalAcoustics);
+        cfg.get("client", "acousticIntensity", DEFAULT_ACOUSTIC_INTENSITY)
+            .set(
+                acousticSettings.intensity()
+                    .key());
+        cfg.get("client", "voiceOcclusion", DEFAULT_VOICE_OCCLUSION)
+            .set(acousticSettings.occlusion());
         cfg.save();
     }
 
@@ -455,6 +491,10 @@ public final class AkashicVoiceChatConfig {
         return referenceDistance;
     }
 
+    public static String distanceCurve() {
+        return distanceCurve;
+    }
+
     public static String selectedMicMixer() {
         return selectedMicMixer;
     }
@@ -501,6 +541,14 @@ public final class AkashicVoiceChatConfig {
 
     public static void setEnvironmentalAcoustics(boolean value) {
         environmentalAcoustics = value;
+    }
+
+    public static AcousticEngine.Settings acousticSettings() {
+        return acousticSettings;
+    }
+
+    public static void setAcousticIntensity(AcousticIntensity value) {
+        acousticSettings = new AcousticEngine.Settings(value, acousticSettings.occlusion());
     }
 
     public static double thresholdRms() {

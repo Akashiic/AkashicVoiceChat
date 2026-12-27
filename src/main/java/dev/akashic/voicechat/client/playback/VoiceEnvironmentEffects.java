@@ -1,22 +1,35 @@
 package dev.akashic.voicechat.client.playback;
 
 import org.lwjgl.openal.AL10;
+import org.lwjgl.openal.AL11;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.ALCcontext;
 import org.lwjgl.openal.ALCdevice;
 import org.lwjgl.openal.EFX10;
 
 import dev.akashic.voicechat.AkashicVoiceChat;
-import dev.akashic.voicechat.client.acoustics.AcousticProfile;
+import dev.akashic.voicechat.client.acoustics.VoicePath;
+import dev.akashic.voicechat.client.acoustics.VoiceReverb;
 
 /** Owns the OpenAL EFX objects used only by AkashicVoiceChat. Audio-thread confined. */
 final class VoiceEnvironmentEffects {
+
+    private static final float REVERB_GAIN_HIGH = 0.7f;
+    private static final float LATE_GAIN = 4f;
+    /**
+     * Slot gain at which the tail carries as much energy as the voice, measured on OpenAL Soft 1.25.2, the version of
+     * TEOF 7.9. Older versions play short tails more quietly, so there the reverb only gets softer, never louder.
+     */
+    private static final float TAIL_GAIN = 0.40f;
 
     private final boolean supported;
     private final int effectId;
     private final int slotId;
     private final int filterId;
-    private AcousticProfile applied;
+    private VoiceReverb applied;
+    private float shapedDecay;
+    private float shapedHighRatio;
+    private boolean failureLogged;
 
     private VoiceEnvironmentEffects(boolean supported, int effectId, int slotId, int filterId) {
         this.supported = supported;
@@ -41,8 +54,11 @@ final class VoiceEnvironmentEffects {
                 if (effect == 0 || slot == 0 || filter == 0) throw new IllegalStateException("No free EFX resources");
                 EFX10.alEffecti(effect, EFX10.AL_EFFECT_TYPE, EFX10.AL_EFFECT_REVERB);
                 EFX10.alFilteri(filter, EFX10.AL_FILTER_TYPE, EFX10.AL_FILTER_LOWPASS);
+                shapeConstants(effect);
+                // The level comes from us, never from OpenAL's distance guess, which can bury a far voice in echo.
+                EFX10.alAuxiliaryEffectSloti(slot, EFX10.AL_EFFECTSLOT_AUXILIARY_SEND_AUTO, AL10.AL_FALSE);
                 VoiceEnvironmentEffects effects = new VoiceEnvironmentEffects(true, effect, slot, filter);
-                effects.apply(AcousticProfile.OUTDOOR);
+                effects.apply(VoiceReverb.DRY);
                 AkashicVoiceChat.LOG.info("OpenAL EFX enabled for environmental voice acoustics");
                 return effects;
             } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
@@ -70,43 +86,78 @@ final class VoiceEnvironmentEffects {
         return supported;
     }
 
-    int auxiliarySlot() {
-        return supported ? slotId : 0;
+    private static void shapeConstants(int effect) {
+        // Full density and diffusion give a smooth tail. Lower values are what sounds like separate, metallic echoes.
+        EFX10.alEffectf(effect, EFX10.AL_REVERB_DENSITY, 1f);
+        EFX10.alEffectf(effect, EFX10.AL_REVERB_DIFFUSION, 1f);
+        EFX10.alEffectf(effect, EFX10.AL_REVERB_GAIN, 1f);
+        EFX10.alEffectf(effect, EFX10.AL_REVERB_GAINHF, REVERB_GAIN_HIGH);
+        EFX10.alEffectf(effect, EFX10.AL_REVERB_REFLECTIONS_GAIN, 0f);
+        EFX10.alEffectf(effect, EFX10.AL_REVERB_REFLECTIONS_DELAY, VoiceReverb.PRE_DELAY);
+        EFX10.alEffectf(effect, EFX10.AL_REVERB_LATE_REVERB_GAIN, LATE_GAIN);
+        EFX10.alEffectf(effect, EFX10.AL_REVERB_LATE_REVERB_DELAY, 0f);
+        EFX10.alEffecti(effect, EFX10.AL_REVERB_DECAY_HFLIMIT, AL10.AL_TRUE);
     }
 
-    int directFilter() {
-        return supported ? filterId : 0;
-    }
-
-    boolean ensureApplied(AcousticProfile profile) {
-        if (!supported || profile == null) return false;
-        return profile == applied || apply(profile);
-    }
-
-    boolean apply(AcousticProfile profile) {
-        if (!supported || profile == null || profile == applied) return false;
+    /** Sets the shared reverb. Returns false if the driver refused it and the previous reverb is still active. */
+    boolean apply(VoiceReverb reverb) {
+        if (!supported || reverb.equals(applied)) return supported;
         try {
-            EFX10.alEffectf(effectId, EFX10.AL_REVERB_DENSITY, profile.density);
-            EFX10.alEffectf(effectId, EFX10.AL_REVERB_DIFFUSION, profile.diffusion);
-            EFX10.alEffectf(effectId, EFX10.AL_REVERB_GAIN, profile.reverbGain);
-            EFX10.alEffectf(effectId, EFX10.AL_REVERB_GAINHF, profile.reverbGainHf);
-            EFX10.alEffectf(effectId, EFX10.AL_REVERB_DECAY_TIME, profile.decayTime);
-            EFX10.alEffectf(effectId, EFX10.AL_REVERB_DECAY_HFRATIO, 0.75f);
-            EFX10.alEffectf(effectId, EFX10.AL_REVERB_REFLECTIONS_GAIN, profile.reflectionsGain);
-            EFX10.alEffectf(effectId, EFX10.AL_REVERB_REFLECTIONS_DELAY, 0.018f);
-            EFX10.alEffectf(effectId, EFX10.AL_REVERB_LATE_REVERB_GAIN, profile.lateGain);
-            EFX10.alEffectf(effectId, EFX10.AL_REVERB_LATE_REVERB_DELAY, profile.lateDelay);
-            EFX10.alEffecti(effectId, EFX10.AL_REVERB_DECAY_HFLIMIT, AL10.AL_TRUE);
-            EFX10.alFilterf(filterId, EFX10.AL_LOWPASS_GAIN, profile.directGain);
-            EFX10.alFilterf(filterId, EFX10.AL_LOWPASS_GAINHF, profile.directGainHf);
-            EFX10.alAuxiliaryEffectSloti(slotId, EFX10.AL_EFFECTSLOT_EFFECT, effectId);
-            EFX10.alAuxiliaryEffectSlotf(slotId, EFX10.AL_EFFECTSLOT_GAIN, profile.wetGain);
-            applied = profile;
+            // Rebuilding the tail is only worth it when the difference can be heard.
+            if (Math.abs(reverb.decay() - shapedDecay) > 0.05f * shapedDecay
+                || Math.abs(reverb.highRatio() - shapedHighRatio) > 0.05f) {
+                EFX10.alEffectf(effectId, EFX10.AL_REVERB_DECAY_TIME, reverb.decay());
+                EFX10.alEffectf(effectId, EFX10.AL_REVERB_DECAY_HFRATIO, reverb.highRatio());
+                EFX10.alAuxiliaryEffectSloti(slotId, EFX10.AL_EFFECTSLOT_EFFECT, effectId);
+                shapedDecay = reverb.decay();
+                shapedHighRatio = reverb.highRatio();
+            }
+            EFX10.alAuxiliaryEffectSlotf(slotId, EFX10.AL_EFFECTSLOT_GAIN, slotGain(reverb));
+            applied = reverb;
+            failureLogged = false;
             return true;
         } catch (RuntimeException | LinkageError failure) {
-            AkashicVoiceChat.LOG.warn("Environmental voice effect update failed; retaining prior profile", failure);
+            // The audio worker retries on every cycle, so say it once.
+            if (!failureLogged)
+                AkashicVoiceChat.LOG.warn("Voice reverb update failed; retrying with the previous one active", failure);
+            failureLogged = true;
             return false;
         }
+    }
+
+    /** Scales OpenAL's tail to the energy asked for. OpenAlReverbClaritySmoke guards the measured constant. */
+    static float slotGain(VoiceReverb reverb) {
+        return reverb.dry() ? 0f : (float) Math.min(1, Math.sqrt(reverb.level()) * TAIL_GAIN);
+    }
+
+    /**
+     * Applies muffling and the reverb send to one source. OpenAL copies filter values, so one filter serves them all.
+     */
+    void route(int sourceId, VoicePath path) {
+        if (!supported) return;
+        AL10.alSourcei(sourceId, EFX10.AL_DIRECT_FILTER, filter(path.gain(), path.gainHigh()));
+        boolean wet = path.send() > 0f && applied != null && !applied.dry();
+        // Distance is part of the source gain, which also scales the send, so voice and reverb fade together.
+        AL10.alSourcef(sourceId, EFX10.AL_ROOM_ROLLOFF_FACTOR, 0f);
+        AL10.alSourcei(sourceId, EFX10.AL_AUXILIARY_SEND_FILTER_GAIN_AUTO, AL10.AL_FALSE);
+        AL11.alSource3i(
+            sourceId,
+            EFX10.AL_AUXILIARY_SEND_FILTER,
+            wet ? slotId : EFX10.AL_EFFECTSLOT_NULL,
+            0,
+            wet ? filter(path.send(), path.gainHigh()) : EFX10.AL_FILTER_NULL);
+    }
+
+    static void unroute(int sourceId) {
+        AL10.alSourcei(sourceId, EFX10.AL_DIRECT_FILTER, EFX10.AL_FILTER_NULL);
+        AL11.alSource3i(sourceId, EFX10.AL_AUXILIARY_SEND_FILTER, EFX10.AL_EFFECTSLOT_NULL, 0, EFX10.AL_FILTER_NULL);
+    }
+
+    private int filter(float gain, float gainHigh) {
+        if (gain >= 0.999f && gainHigh >= 0.999f) return EFX10.AL_FILTER_NULL;
+        EFX10.alFilterf(filterId, EFX10.AL_LOWPASS_GAIN, gain);
+        EFX10.alFilterf(filterId, EFX10.AL_LOWPASS_GAINHF, gainHigh);
+        return filterId;
     }
 
     void close() {

@@ -1,9 +1,6 @@
 package dev.akashic.voicechat.client.playback;
 
 import dev.akashic.voicechat.client.MicGate;
-import dev.akashic.voicechat.client.acoustics.AcousticProfile;
-import dev.akashic.voicechat.client.acoustics.AcousticProfileTracker;
-import dev.akashic.voicechat.client.acoustics.AcousticRoutingPolicy;
 
 public final class Client58PremiumCompletionSmoke {
 
@@ -12,8 +9,6 @@ public final class Client58PremiumCompletionSmoke {
     public static void main(String[] args) {
         sharedRecoveryLifecycle();
         failedReloadBackoff();
-        acousticHysteresis();
-        acousticRoutingIsolation();
         outputHealthDecisionPolicy();
         sharedReloadRequiresQuiesce();
         physicalPttImmediate();
@@ -54,30 +49,6 @@ public final class Client58PremiumCompletionSmoke {
         passed++;
     }
 
-    private static void acousticHysteresis() {
-        AcousticProfileTracker tracker = new AcousticProfileTracker();
-        check(tracker.update(AcousticProfile.ROOM) == AcousticProfile.OUTDOOR, "room switched too early");
-        check(tracker.update(AcousticProfile.ROOM) == AcousticProfile.ROOM, "room not confirmed");
-        check(tracker.update(AcousticProfile.CAVE) == AcousticProfile.ROOM, "cave switched too early");
-        check(tracker.update(AcousticProfile.CAVE) == AcousticProfile.CAVE, "cave not confirmed");
-        check(tracker.update(AcousticProfile.UNDERWATER) == AcousticProfile.UNDERWATER,
-            "underwater must switch immediately");
-        tracker.reset();
-        check(tracker.current() == AcousticProfile.OUTDOOR, "tracker reset");
-        passed++;
-    }
-    private static void acousticRoutingIsolation() {
-        check(AcousticRoutingPolicy.effectsEnabled(true, true, AcousticProfile.CAVE, true),
-            "cave proximity missing effects");
-        check(!AcousticRoutingPolicy.effectsEnabled(true, false, AcousticProfile.CAVE, true),
-            "group/radio inherited environmental effects");
-        check(!AcousticRoutingPolicy.effectsEnabled(true, true, AcousticProfile.OUTDOOR, true),
-            "outdoor proximity retained EFX route");
-        check(!AcousticRoutingPolicy.effectsEnabled(false, true, AcousticProfile.CAVE, true),
-            "flat global mode retained environmental effects");
-        passed++;
-    }
-
     private static void outputHealthDecisionPolicy() {
         check(OpenAlOutputHealth.decide("Speakers", "Speakers", "Speakers", true)
             == OpenAlOutputHealth.Status.HEALTHY, "stable output unhealthy");
@@ -94,7 +65,7 @@ public final class Client58PremiumCompletionSmoke {
 
     private static void sharedReloadRequiresQuiesce() {
         try {
-            AudioPlayback playback = new AudioPlayback(referenceDistance -> new NoopChannel());
+            AudioPlayback playback = new AudioPlayback(() -> new NoopChannel());
             java.lang.reflect.Field controllerField = AudioPlayback.class.getDeclaredField("outputRecovery");
             controllerField.setAccessible(true);
             OutputRecoveryController controller = (OutputRecoveryController) controllerField.get(playback);
@@ -114,7 +85,6 @@ public final class Client58PremiumCompletionSmoke {
     private static final class NoopChannel implements AudioPlayback.Channel {
         @Override public void setSpatial(boolean value) { }
         @Override public void setPosition(float x, float y, float z) { }
-        @Override public void setMaxDistance(float value) { }
         @Override public void enqueue(short[] pcm) { }
         @Override public void close() { }
     }
