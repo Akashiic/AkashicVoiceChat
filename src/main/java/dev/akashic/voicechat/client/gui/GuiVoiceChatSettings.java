@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 
 import dev.akashic.voicechat.client.MicGate;
+import dev.akashic.voicechat.client.acoustics.AcousticIntensity;
 import dev.akashic.voicechat.client.audio.MicLevelMonitor;
 import dev.akashic.voicechat.client.gui.widget.IconButton;
 import dev.akashic.voicechat.client.gui.widget.IconRenderer.Icon;
@@ -28,6 +29,7 @@ public class GuiVoiceChatSettings extends JadeScreen {
     private static final int BTN_DONE = 106;
 
     private static final int BTN_THEME = 107;
+    private static final int BTN_AMBIENCE = 108;
     private final GuiScreen parent;
 
     public GuiVoiceChatSettings() {
@@ -95,8 +97,9 @@ public class GuiVoiceChatSettings extends JadeScreen {
         buttonList.add(audio3dBtn);
         rowY += rowH + 3;
 
-        activationBtn = new IconButton(BTN_ACTIVATION, cx - btnW / 2, rowY, btnW, rowH, activationLabel());
+        activationBtn = new IconButton(BTN_ACTIVATION, cx - btnW / 2, rowY, halfW, rowH, activationLabel());
         buttonList.add(activationBtn);
+        buttonList.add(new IconButton(BTN_AMBIENCE, cx - btnW / 2 + halfW + 4, rowY, halfW, rowH, ambienceLabel()));
         rowY += rowH + 3;
 
         thresholdSlider = new ThresholdSlider(3, cx - btnW / 2, rowY, btnW, rowH, AkashicVoiceChatConfig.thresholdDb());
@@ -155,6 +158,25 @@ public class GuiVoiceChatSettings extends JadeScreen {
             + I18n.format("akashicvoicechat.gui.set.audio3d." + AkashicVoiceChatConfig.audio3dMode());
     }
 
+    private String ambienceLabel() {
+        String state = AkashicVoiceChatConfig.environmentalAcoustics() ? AkashicVoiceChatConfig.acousticSettings()
+            .intensity()
+            .key() : "off";
+        return I18n.format("akashicvoicechat.gui.set.ambience") + ": "
+            + I18n.format("akashicvoicechat.gui.set.ambience." + state);
+    }
+
+    /** Off, subtle, natural, cinematic, and around again. */
+    private static void nextAmbience() {
+        AcousticIntensity[] levels = AcousticIntensity.values();
+        int next = AkashicVoiceChatConfig.environmentalAcoustics() ? AkashicVoiceChatConfig.acousticSettings()
+            .intensity()
+            .ordinal() + 1 : 0;
+        AkashicVoiceChatConfig.setEnvironmentalAcoustics(next < levels.length);
+        if (next < levels.length) AkashicVoiceChatConfig.setAcousticIntensity(levels[next]);
+        AkashicVoiceChatConfig.save();
+    }
+
     @Override
     protected void actionPerformed(GuiButton btn) {
         if (btn == volumeSlider || btn == micAmpSlider || btn == thresholdSlider) return;
@@ -164,6 +186,10 @@ public class GuiVoiceChatSettings extends JadeScreen {
                 AkashicVoiceChatConfig.setGeloIcons(!AkashicVoiceChatConfig.useGeloIcons());
                 AkashicVoiceChatConfig.save();
                 btn.displayString = themeLabel();
+                break;
+            case BTN_AMBIENCE:
+                nextAmbience();
+                btn.displayString = ambienceLabel();
                 break;
             case BTN_NOISE:
                 AkashicVoiceChatConfig.setNoiseSuppression(!AkashicVoiceChatConfig.noiseSuppression());

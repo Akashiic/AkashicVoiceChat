@@ -110,7 +110,6 @@ public final class PlaybackCleanupSmoke {
         int closes,frames; Throwable failure;
         public void setSpatial(boolean value) {}
         public void setPosition(float x,float y,float z) {}
-        public void setMaxDistance(float value) {}
         public void enqueue(short[] pcm) { frames++; }
         public void close() {
             closes++; if(failure instanceof Error) throw (Error)failure;
@@ -119,7 +118,7 @@ public final class PlaybackCleanupSmoke {
     }
     static final class Fixture implements AutoCloseable {
         final List<Sink> made=new ArrayList<Sink>();
-        final AudioPlayback output=new AudioPlayback(distance->{ Sink sink=new Sink();made.add(sink);return sink; });
+        final AudioPlayback output=new AudioPlayback(()->{ Sink sink=new Sink();made.add(sink);return sink; });
         Fixture() throws Exception {
             Field running=AudioPlayback.class.getDeclaredField("running");running.setAccessible(true);running.setBoolean(output,true);
         }

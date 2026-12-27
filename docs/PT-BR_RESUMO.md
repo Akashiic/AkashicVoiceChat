@@ -4,6 +4,10 @@ Segure **X** para falar. O menu Jade abre com **O** por padrão. Em **Configura�
 
 **Java 21 (27/12/2026):** o mod agora é compilado para Java 21, o mesmo que o TEOF 7.9 exige. Ele não abre mais em Java 8. Configurações, protocolo e canal de rede não mudaram, então cliente e servidor podem ser atualizados em momentos diferentes.
 
+Em **Configurações → Ambiente**, escolha **Desligado**, **Sutil**, **Natural** (padrão) ou **Cinema**. O eco só aparece em lugares fechados e grandes, como cavernas e salões. Árvores, varandas, casas e túneis ficam sem eco. Paredes e água abafam a voz de leve; para tirar só o efeito das paredes, use `voiceOcclusion=false`. Falta ouvir isso dentro do jogo. Detalhes em [`ENVIRONMENTAL_ACOUSTICS.md`](ENVIRONMENTAL_ACOUSTICS.md).
+
+**Voz 3D (27/12/2026):** a direção e o volume por distância foram refeitos. A voz acompanha a imagem quadro a quadro, sai da boca do jogador, mantém esquerda e direita ao olhar para cima ou para baixo e some aos poucos no limite do alcance, sem corte. As configurações existentes continuam valendo; `distanceCurve=clear` é uma opção nova que deixa a voz distante mais audível. Medido em gravações com o OpenAL do TEOF 7.9; falta ouvir no jogo. Detalhes: [`SPATIAL_VOICE.md`](SPATIAL_VOICE.md).
+
 **Voz sem picotes (27/12/2026):** a voz recebida agora toca no ritmo certo, com 60 a 100 ms de folga, e a ativação por voz e o aperte-para-falar não cortam mais o começo e o fim das palavras. O comando `/avstats` mostra os contadores no cliente. Testado só de forma automática; falta ouvir no jogo.
 
 **Revisão completa (27/12/2026):** todo o código foi lido e os erros encontrados foram corrigidos. Os principais: voz perdida em salas cheias pelo Gateway, jogador que ficava mudo para os outros depois de reconectar, tarefas que paravam até reiniciar o jogo, estalos com o ganho do microfone acima de 100% e grupos lidos enquanto mudavam. Configuração, teclas e grupos da época do nome AkashicVoice agora são trazidos sozinhos. Passou em todos os testes automáticos e num cliente e servidor reais no Java 21; falta testar com jogadores e microfones. A lista está no [CHANGELOG](../CHANGELOG.md).

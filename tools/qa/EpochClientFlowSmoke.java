@@ -191,16 +191,16 @@ public final class EpochClientFlowSmoke {
         try{return method.invoke(owner,args);}catch(InvocationTargetException e){throw new AssertionError(name+" failed",e.getCause());}
     }
     static final class Sink implements AudioPlayback.Channel {
-        boolean closed; int frames; boolean spatial; float x,y,z,distance;
+        boolean closed; int frames; boolean spatial; float x,y,z,distanceGain;
         public void setSpatial(boolean v){spatial=v;}
         public void setPosition(float a,float b,float c){x=a;y=b;z=c;}
-        public void setMaxDistance(float v){distance=v;}
+        public void setDistanceGain(float v){distanceGain=v;}
         public void enqueue(short[] pcm){check(!closed,"PCM reached closed sink");check(pcm.length==960,"wrong PCM length");frames++;}
         public void close(){closed=true;}
     }
     static final class Fixture implements AutoCloseable {
         final List<Sink> made=new ArrayList<Sink>();
-        final AudioPlayback output=new AudioPlayback(distance->{Sink sink=new Sink();made.add(sink);return sink;});
+        final AudioPlayback output=new AudioPlayback(()->{Sink sink=new Sink();made.add(sink);return sink;});
         final DatagramSocket server=new DatagramSocket(0,InetAddress.getLoopbackAddress());
         final DatagramSocket receiver=new DatagramSocket(0,InetAddress.getLoopbackAddress());
         final VoiceClient client;

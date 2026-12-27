@@ -5,7 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 ## [Unreleased]
 
 ### Fixed
-Full audit of client, server, network, groups, configuration, screens and Gateway (2026-12-27). Evidence: AUTOMATED (67 QA programs of the mod, 156 platform tests), plus a client and a server on Java 21 that authenticated. With players: to be checked.
+- Voices no longer echo under trees, on porches, in houses or in tunnels. The old test called almost any covered place a cave. Reverb now needs a space that is closed, large and reverberant for a full second. Evidence: AUTOMATED; not heard in game yet. See [environmental acoustics](docs/ENVIRONMENTAL_ACOUSTICS.md).
+- Reverb no longer drowns distant voices. It now fades with the voice, and its level is limited by speech clarity.
+- 3D voice: the mod no longer overwrites Minecraft's OpenAL listener 20 times per second, which fought the game's own position for every sound. Voices follow the picture frame by frame, keep left and right when the listener looks straight up or down, come from the mouth instead of the feet, and no longer jump from ear to ear at close range. Evidence: AUTOMATED, with recordings of the OpenAL library of TEOF 7.9. In game: to be checked. See [3D voice](docs/SPATIAL_VOICE.md).
+- A voice fades out over the last fifth of the server's radius instead of being cut. The direct server now tells current clients its radius; older clients receive the same frames as before.
+- Incoming voice is now played on a clock instead of one packet per packet received. The jitter buffer had no real cushion, so uneven arrival was heard as stutter, and every talk spurt had a short gap near its end. Each talker now starts after 60 to 100 ms of prebuffer, depending on measured jitter; a backlog left by a network stall is trimmed. Evidence: AUTOMATED (synthetic network); in game: to be checked.
+- Voice activation no longer clips the beginnings and ends of words, and releasing push to talk no longer drops the last syllable. New client keys `voiceActivationTailMs=400`, `voiceActivationPreRollMs=40` (adds that much delay in voice activation) and `pttReleaseTailMs=100`; 0 in all three restores the old behavior. Mute, mode change and reconnect still cut the microphone at once. Existing keys are unchanged. Evidence: AUTOMATED; in game: to be checked.
+- A client without a working microphone tried to open one every three seconds for the whole session. Each OpenAL attempt held Minecraft's sound lock, so a slow driver could freeze the game again and again. The search now waits 3 to 60 seconds between attempts, and a failed OpenAL attempt pauses OpenAL for 2 to 10 minutes. Evidence: AUTOMATED with scripted devices; the reported computer has not tested this build.
+- Opening a microphone no longer blocks the threads that draw the game or move voice. A device that opens but sends nothing for five seconds is replaced.
+- The microphone screens no longer erase a saved microphone that is unplugged or has a new USB port number.
+
+Full audit of client, server, network, groups, configuration, screens and Gateway (2026-12-27). Evidence: AUTOMATED (all QA programs of the mod, 156 platform tests), plus a client and a server on Java 21 that authenticated. With players: to be checked.
+
 - **Gateway and agent links.** A burst no longer overflows the queue of 256 messages and loses voice. One frame becomes one message per listener, so 17 players talking at once are 272 messages every 20 ms. More than 128 players on one backend no longer close and reopen the link forever. Audio older than half a second is dropped instead of delaying what is said now, and resets are never dropped. A failed connection attempt no longer leaves a thread behind.
 - **Mute after reconnecting.** The server announces a player who reconnects, and a listener who misses it recognizes the new session after four packets. Before, that player could stay unheard until the old frame number was reached again.
 - **Threads that ended for the whole session.** A closed session no longer ends the thread that sends keepalives and plays voices, one socket error no longer ends the Gateway's receive loop, and a full LWJGL 3 stack no longer ends the audio thread (#17).
@@ -15,11 +26,6 @@ Full audit of client, server, network, groups, configuration, screens and Gatewa
 - **Configuration.** Values outside the limits, unknown words, capital letters and spaces no longer turn into broken settings. Saving no longer erases the comments of the file.
 - **Bootstrap.** A client on a server without the mod asks less and less often, and a failed connection is tried again.
 - The missing `modern_fonts.json` that NecroTempus reported on every launch (#6).
-- Incoming voice is now played on a clock instead of one packet per packet received. The jitter buffer had no real cushion, so uneven arrival was heard as stutter, and every talk spurt had a short gap near its end. Each talker now starts after 60 to 100 ms of prebuffer, depending on measured jitter; a backlog left by a network stall is trimmed. Evidence: AUTOMATED (synthetic network); in game: to be checked.
-- Voice activation no longer clips the beginnings and ends of words, and releasing push to talk no longer drops the last syllable. New client keys `voiceActivationTailMs=400`, `voiceActivationPreRollMs=40` (adds that much delay in voice activation) and `pttReleaseTailMs=100`; 0 in all three restores the old behavior. Mute, mode change and reconnect still cut the microphone at once. Existing keys are unchanged. Evidence: AUTOMATED; in game: to be checked.
-- A client without a working microphone tried to open one every three seconds for the whole session. Each OpenAL attempt held Minecraft's sound lock, so a slow driver could freeze the game again and again. The search now waits 3 to 60 seconds between attempts, and a failed OpenAL attempt pauses OpenAL for 2 to 10 minutes. Evidence: AUTOMATED with scripted devices; the reported computer has not tested this build.
-- Opening a microphone no longer blocks the threads that draw the game or move voice. A device that opens but sends nothing for five seconds is replaced.
-- The microphone screens no longer erase a saved microphone that is unplugged or has a new USB port number.
 
 ### Changed
 - The mod is Java 21 (class major 65) and no longer loads on Java 8. TEOF 7.9 already refuses to start on anything older. Wire protocol, channel, permissions and configuration are unchanged, so old and new clients and servers still talk to each other. Evidence: BUILD + AUTOMATED (58 of 58 QA programs on Java 21, the OpenAL ones on LWJGL 3.4.3 with lwjgl3ify 3.1.2). In game: to be checked.
@@ -30,8 +36,11 @@ Full audit of client, server, network, groups, configuration, screens and Gatewa
 
 ### Added
 - Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
+- `client.distanceCurve`: `natural` (default, the loudness by distance the mod always had) or `clear` (distant speech stays louder).
 - `/avstats`, a client command with playback counters in total and per talker: frames played, concealed, late, dropped to catch up, duplicates, resyncs, interruptions, buffer and jitter.
 - GitHub Actions builds the mod and the platform modules and runs every QA program on each pull request.
+- Walls soften the voices behind them (`voiceOcclusion`), with a cap that keeps speech understandable. Speakers under water sound muffled too.
+- An Ambience button in the voice settings: off, subtle, natural or cinematic (`acousticIntensity`). `environmentalAcoustics=false` still turns everything off.
 - Repository consolidation (2026-10-04): upstream ProxyChat history completed, uncommitted active tree snapshotted (`ee8920f`), RC7 source imported (`26023d4`), evidence archive (`docs/evidence/`), operator tooling (`tools/homologation/rc7-v3.8/`), project documentation, issue register.
 - [`docs/FIELD_EVIDENCE_2026-10.md`](docs/FIELD_EVIDENCE_2026-10.md): first analysis of real client logs.
 

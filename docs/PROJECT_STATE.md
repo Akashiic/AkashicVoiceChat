@@ -29,11 +29,15 @@ Not done: a session with players on the converted jar, the TEOF pack itself, a C
 
 The mod, the Gateway and the shared protocol were read from end to end. The bugs found are fixed and listed in the changelog. Evidence:
 
-- 67 of 67 QA programs and 156 of 156 platform tests pass (AUTOMATED). `GatewayControlRouterTest`, `GatewayAddonModerationCommandTest` and `GatewayAddonApiTest` need Velocity and run in CI only.
+- All 70 QA runs and 156 platform tests pass (AUTOMATED). `GatewayControlRouterTest`, `GatewayAddonModerationCommandTest` and `GatewayAddonApiTest` need Velocity and run in CI only.
 - New programs: `OutboundQueueSmoke`, `JitterRestartSmoke`, `GroupIndexSmoke`, `ConfigCompatibilitySmoke`, `MicGainSmoke`, `JavaSoundReadSmoke`, `ReconnectResetSmoke`, and new cases in `PlaybackCleanupSmoke`, `EpochClientFlowSmoke` and `LegacyAgentIntegrationSmoke`.
 - A client with an old `akashicvoice.cfg` and an old key in `options.txt` imported both and authenticated (LIVE-OBSERVED, development client).
 
 Not done: real microphones and headsets, two or more players, a Gateway with real backends.
+
+## 3D voice (2026-12-27)
+
+The direction and loudness of proximity voices were rewritten: per-frame head positions, sources relative to the listener, a fade at the server's radius, voices at mouth height. Existing settings keep their meaning and defaults. Contract, measurements and limits: [`SPATIAL_VOICE.md`](SPATIAL_VOICE.md). Evidence: AUTOMATED. Gate G3 (listening with real players) stays open.
 
 ## Voice playout and speech gate (2026-12-27)
 
@@ -83,7 +87,7 @@ Status words follow `docs/ROADMAP_STATUS_20260917.md`: DONE (implemented and gat
 | In-band Opus FEC | DEFERRED-VNEXT | not claimed |
 | AGC / limiter | CONDITIONAL | no AGC. A limiter acts only on the microphone gain that the player sets above 1 (AUTOMATED); the listening test of G3 is still open |
 | Speaker panel, quality presets, live bitrate, touch PTT | DONE | AUTOMATED (touch needs real device) |
-| Premium acoustics (EFX OUTDOOR/ROOM/CAVE/UNDERWATER) | DONE (automated) | AUTOMATED; **field logs show EFX probe failures after sound reload** (issue register #3) |
+| Environmental acoustics ([measured room reverb, water, walls](ENVIRONMENTAL_ACOUSTICS.md); replaces the RC7 OUTDOOR/ROOM/CAVE/UNDERWATER presets) | DONE (automated) | AUTOMATED; not heard in game yet. **Field logs show EFX probe failures after sound reload** (issue register #3) |
 | Talking nametag suffix, raw PTT path | DONE (automated) | AUTOMATED |
 | Output hot-plug recovery (ALC disconnect, sound-system reload) | DONE (automated) | AUTOMATED; **field logs show OpenAL natives unlinked during recovery** |
 | Gateway, Paper/SVC bridge, raw Opus fast path, whisper/distance metadata | QUALIFIED | AUTOMATED (loopback soak up to 302,400 MIC frames) |

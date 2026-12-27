@@ -20,9 +20,11 @@ import dev.akashic.voicechat.common.AkashicVoiceChatKeepAlivePacket;
 import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
 import dev.akashic.voicechat.common.AkashicVoiceChatSessionHandshakePackets;
 import dev.akashic.voicechat.common.AkashicVoiceChatSoundFramePacket;
+import dev.akashic.voicechat.common.AkashicVoiceChatSoundFrameV2Packet;
 import dev.akashic.voicechat.common.AkashicVoiceChatSoundResetPacket;
 import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
 import dev.akashic.voicechat.common.UdpSockets;
+import dev.akashic.voicechat.common.VoiceCapabilities;
 import dev.akashic.voicechat.common.WireProtocol;
 import dev.akashic.voicechat.common.crypto.SessionCrypto;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
@@ -49,6 +51,7 @@ public final class VoiceServer {
     private final ByteBuffer handshakeSendBuffer = ByteBuffer.allocate(128);
     private final ByteBuffer plainReceiveBuffer = ByteBuffer.allocate(MAX_DATAGRAM_BYTES);
     private final ByteBuffer spatialInnerBuffer = ByteBuffer.allocate(MAX_DATAGRAM_BYTES);
+    private final ByteBuffer rangedInnerBuffer = ByteBuffer.allocate(MAX_DATAGRAM_BYTES);
     private final ByteBuffer nonSpatialInnerBuffer = ByteBuffer.allocate(MAX_DATAGRAM_BYTES);
     private final ByteBuffer controlInnerBuffer = ByteBuffer.allocate(64);
     private final ByteBuffer encryptedSendBuffer = ByteBuffer.allocate(MAX_DATAGRAM_BYTES);
@@ -287,6 +290,10 @@ public final class VoiceServer {
                 }
                 break;
             }
+            case AkashicVoiceChatWirePacketType.CAPABILITIES:
+                // Not acknowledged: this server has no stream epochs. The offer only shows what the client can read.
+                if (VoiceCapabilities.read(buf) >= 0) connection.offeredCapabilities();
+                break;
             case AkashicVoiceChatWirePacketType.DISCONNECT:
                 if (!buf.hasRemaining()) handleDisconnect(connection);
                 break;
@@ -501,7 +508,7 @@ public final class VoiceServer {
         PlayerStateRegistry.PlayerState senderState = PlayerStateRegistry.get(senderId);
         if (senderState == null) return;
         float sx = (float) senderState.x;
-        float sy = (float) senderState.y;
+        float mouthY = (float) senderState.mouthY;
         float sz = (float) senderState.z;
         int senderDim = senderState.dimension;
 
@@ -512,7 +519,7 @@ public final class VoiceServer {
             senderId,
             true,
             sx,
-            sy,
+            mouthY,
             sz,
             pkt.sequence,
             pkt.opusData,
@@ -522,13 +529,26 @@ public final class VoiceServer {
             senderId,
             false,
             sx,
-            sy,
+            mouthY,
             sz,
             pkt.sequence,
             pkt.opusData,
             pkt.opusOffset,
             pkt.opusLength);
+        AkashicVoiceChatSoundFrameV2Packet rangedOut = new AkashicVoiceChatSoundFrameV2Packet(
+            senderId,
+            true,
+            false,
+            sx,
+            mouthY,
+            sz,
+            radius,
+            pkt.sequence,
+            pkt.opusData,
+            pkt.opusOffset,
+            pkt.opusLength);
         boolean spatialReady = false;
+        boolean rangedReady = false;
         boolean nonSpatialReady = false;
 
         boolean selfEcho = AkashicVoiceChatConfig.debugSelfEcho();
@@ -558,11 +578,20 @@ public final class VoiceServer {
 
             PlayerStateRegistry.PlayerState recv = PlayerStateRegistry.get(receiverId);
             if (recv == null || recv.dimension != senderDim) continue;
-            double dx = recv.x - sx;
-            double dy = recv.y - sy;
-            double dz = recv.z - sz;
+            double dx = recv.x - senderState.x;
+            double dy = recv.y - senderState.y;
+            double dz = recv.z - senderState.z;
             if (dx * dx + dy * dy + dz * dz > radiusSq) continue;
 
+            if (receiverConnection.acceptsRange()) {
+                if (!rangedReady) {
+                    rangedInnerBuffer.clear();
+                    rangedOut.write(rangedInnerBuffer);
+                    rangedReady = true;
+                }
+                if (sendEncrypted(receiverConnection, rangedInnerBuffer)) telemetry.spatialDelivery();
+                continue;
+            }
             if (!spatialReady) {
                 serialize(spatialOut, spatialInnerBuffer);
                 spatialReady = true;

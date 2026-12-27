@@ -53,3 +53,6 @@ layout.json
 # Scratch folders of the config smoke tests
 /agent46-config-*/
 /quality15-config-*/
+
+# LWJGL 3 unpacks its natives here when several sound smokes start at once
+.lwjgl/

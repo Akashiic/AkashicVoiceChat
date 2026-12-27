@@ -7,6 +7,7 @@ import java.util.function.BooleanSupplier;
 import org.lwjgl.openal.AL;
 import org.lwjgl.openal.AL10;
 
+import dev.akashic.voicechat.AkashicVoiceChat;
 import dev.akashic.voicechat.client.audio.OpenAlAccess;
 
 /** Standalone process only. Use ALSOFT_DRIVERS=null for a virtual playback sink. */
@@ -23,6 +24,8 @@ public final class OpenAlHotplugSmoke {
             throw new AssertionError("swallowed heap failure");
         } catch (OutOfMemoryError expected) {}
         check(!AL.isCreated(), "needs an isolated process");
+        // The game starts Log4j long before the voice. Here its first use would hold the audio thread for seconds.
+        AkashicVoiceChat.LOG.info("Log ready");
         AudioPlayback output = AudioPlayback.start();
         Field worker = AudioPlayback.class.getDeclaredField("thread");
         worker.setAccessible(true);

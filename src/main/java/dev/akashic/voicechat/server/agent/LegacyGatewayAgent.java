@@ -191,7 +191,7 @@ final class LegacyGatewayAgent implements AutoCloseable {
                     radius,
                     worldKey,
                     source.x,
-                    source.y,
+                    source.mouthY,
                     source.z,
                     frame.opus))) {
                 deliveries.incrementAndGet();
