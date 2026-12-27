@@ -1,6 +1,7 @@
 package dev.akashic.voicechat.client;
 
 import java.lang.reflect.*;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
@@ -19,6 +20,7 @@ public final class TransmitBoundarySmoke {
     }
     public static void main(String[] args)throws Exception {
         MicGate.Mode mode=MicGate.mode();boolean muted=MicGate.isMuted(),ptt=MicGate.isPttPressed(),deaf=MicGate.isDeafened();
+        AkashicVoiceChatConfig.setPttTailMillis(0);
         try {
             test("capture_to_encrypted_udp_cancels_old_and_resumes",TransmitBoundarySmoke::captureNetwork);
             test("capture_waiting_udp_lock_keeps_original_authorization",TransmitBoundarySmoke::captureNetworkBlocked);
@@ -39,6 +41,7 @@ public final class TransmitBoundarySmoke {
             test("rekey_rejects_old_capture_callback",TransmitBoundarySmoke::rekey);
             test("unauthenticated_callback_has_no_cipher_effect",TransmitBoundarySmoke::unauthenticated);
             test("ptt_release_repress_revokes_ticket",TransmitBoundarySmoke::ptt);
+            test("ptt_release_tail_keeps_ticket_until_mute",TransmitBoundarySmoke::pttTail);
             test("unchanged_controls_reuse_state",TransmitBoundarySmoke::unchanged);
             test("ptt_key_does_not_interrupt_always_mode",TransmitBoundarySmoke::irrelevantPtt);
             test("deafen_keeps_transmit_semantics",TransmitBoundarySmoke::deafen);
@@ -163,6 +166,21 @@ public final class TransmitBoundarySmoke {
             check(!send(f,f.sink,token),"PTT roundtrip reused old permit");noSend(f);
             check(send(f,f.sink,MicGate.transmissionState()),"new PTT press blocked");f.receiveFrame();
         }
+    }
+    static void pttTail()throws Exception {
+        AkashicVoiceChatConfig.setPttTailMillis(1000);
+        try(Fixture f=new Fixture()) {
+            MicGate.setMode(MicGate.Mode.PTT);MicGate.setPttPressed(true);
+            MicGate.TransmissionState token=MicGate.transmissionState();
+            MicGate.setPttPressed(false);
+            check(send(f,f.sink,token),"release tail cut the word");f.receiveFrame();
+            MicGate.setPttPressed(true);
+            check(token==MicGate.transmissionState(),"a press inside the tail restarted the talk spurt");
+            MicGate.setPttPressed(false);MicGate.setMuted(true);
+            check(!send(f,f.sink,token),"mute did not end the tail");
+            MicGate.setMuted(false);
+            check(!send(f,f.sink,MicGate.transmissionState()),"unmute revived a released key");
+        } finally {AkashicVoiceChatConfig.setPttTailMillis(0);MicGate.setMuted(false);}
     }
     static void unchanged()throws Exception {
         try(Fixture f=new Fixture()) {

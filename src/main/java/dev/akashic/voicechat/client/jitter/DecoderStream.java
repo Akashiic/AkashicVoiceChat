@@ -13,11 +13,16 @@ import dev.akashic.voicechat.common.codec.OpusDecoder;
 public final class DecoderStream implements AutoCloseable {
 
     private static final int MAX_DRAIN_PER_CALL = 16;
+    /** Backlog tolerated above the prebuffer before old audio is dropped, so a stall does not add delay for good. */
+    private static final int MAX_EXTRA_FRAMES = 4;
 
     private final UUID senderId;
     private long playbackEpoch;
     private final OpusDecoder decoder;
     private final OpusJitterBuffer jitter;
+    private final PlayoutClock clock = new PlayoutClock();
+    private long playedCount;
+    private long skippedCount;
     private final short[] discardPcm = new short[AudioFormatSpec.FRAME_SAMPLES];
     private boolean haveMetadata;
     private boolean lastSpatial;
@@ -91,7 +96,10 @@ public final class DecoderStream implements AutoCloseable {
         reconcilePlaybackBoundary(playback, nowNanos);
         boolean accepted = jitter
             .offer(sequence, spatial, x, y, z, maxDistance, whispering, opus, offset, length, nowNanos);
-        if (accepted) lastPacketNanos = nowNanos;
+        if (accepted) {
+            lastPacketNanos = nowNanos;
+            clock.onPacket(nowNanos, jitter.prebufferNanos());
+        }
         drain(nowNanos, playback);
     }
 
@@ -108,28 +116,43 @@ public final class DecoderStream implements AutoCloseable {
         if (listeningIdentity != null
             && (listeningIdentity != nextListening || speakerListeningIdentity != nextSpeaker)) {
             // Drain the bounded encoded backlog into discard PCM; keep decoder and sequence state.
-            // The future timestamp only releases held jitter slots. This does not sleep or reschedule audio.
-            drainBuffered(nowNanos + 1_000_000_000L, null);
+            discardBuffered();
         }
         listeningIdentity = nextListening;
         speakerListeningIdentity = nextSpeaker;
     }
 
     private void drainBuffered(long nowNanos, AudioPlayback playback) {
+        while (jitter.bufferedFrames() > jitter.prebufferFrames() + MAX_EXTRA_FRAMES) {
+            // Still decoded, so the decoder stays in step with the talker's encoder.
+            if (jitter.expectedSlot() != null) decodeExpected(true, null);
+            jitter.skipExpected();
+            skippedCount++;
+        }
         for (int i = 0; i < MAX_DRAIN_PER_CALL; i++) {
-            OpusJitterBuffer.ReadyKind kind = jitter.next(nowNanos);
-            if (kind == OpusJitterBuffer.ReadyKind.NONE) return;
-            decodeExpected(kind, playback);
+            PlayoutClock.Action action = clock.poll(nowNanos, jitter.head());
+            if (action == PlayoutClock.Action.WAIT) return;
+            boolean present = action == PlayoutClock.Action.PLAY;
+            decodeExpected(present, playback);
+            if (present) playedCount++;
             jitter.consumeExpected();
         }
     }
 
-    private void decodeExpected(OpusJitterBuffer.ReadyKind kind, AudioPlayback playback) {
+    private void discardBuffered() {
+        while (jitter.head() != PlayoutClock.Head.EMPTY) {
+            decodeExpected(jitter.expectedSlot() != null, null);
+            jitter.consumeExpected();
+        }
+        clock.reset();
+    }
+
+    private void decodeExpected(boolean present, AudioPlayback playback) {
         PlaybackFrame frame = playback != null ? playback.acquireFrame(senderId) : null;
         short[] pcm = frame != null ? frame.pcm() : discardPcm;
         int decoded;
         try {
-            if (kind == OpusJitterBuffer.ReadyKind.PACKET) {
+            if (present) {
                 OpusJitterBuffer.Slot slot = jitter.expectedSlot();
                 if (slot == null) {
                     if (frame != null) playback.releaseFrame(frame);
@@ -173,6 +196,24 @@ public final class DecoderStream implements AutoCloseable {
 
     public synchronized boolean isIdle(long nowNanos, long timeoutNanos) {
         return lastPacketNanos != 0L && nowNanos - lastPacketNanos >= timeoutNanos;
+    }
+
+    /** Whether the maintenance loop has to keep draining this stream. */
+    public synchronized boolean isPlayingOut() {
+        return !closed && clock.isActive();
+    }
+
+    public synchronized PlayoutStats stats() {
+        return new PlayoutStats(
+            playedCount,
+            jitter.missingCount(),
+            jitter.lateCount(),
+            jitter.duplicateCount(),
+            skippedCount,
+            jitter.resyncCount(),
+            clock.interruptions(),
+            (int) (jitter.prebufferNanos() / 1_000_000L),
+            (int) (jitter.jitterEstimateNanos() / 1_000_000L));
     }
 
     public synchronized long decodeErrorCount() {

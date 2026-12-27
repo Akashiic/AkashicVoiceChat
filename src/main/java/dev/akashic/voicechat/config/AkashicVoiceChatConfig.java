@@ -21,6 +21,9 @@ public final class AkashicVoiceChatConfig {
     public static final boolean DEFAULT_DEBUG_SELF_ECHO = false;
     public static final double DEFAULT_PLAYBACK_VOLUME = 1.0; // shown as 100% - applied to voice sources only
     public static final double DEFAULT_MIC_AMPLIFICATION = 1.0;
+    public static final int DEFAULT_VOICE_TAIL_MS = 400;
+    public static final int DEFAULT_VOICE_PRE_ROLL_MS = 40;
+    public static final int DEFAULT_PTT_TAIL_MS = 100;
     public static final boolean DEFAULT_NOISE_SUPPRESSION = false;
     public static final String DEFAULT_AUDIO_3D_MODE = "normal";
     public static final double DEFAULT_REFERENCE_DISTANCE = 4.0;
@@ -47,6 +50,9 @@ public final class AkashicVoiceChatConfig {
     private static boolean debugSelfEcho = DEFAULT_DEBUG_SELF_ECHO;
     private static double playbackVolume = DEFAULT_PLAYBACK_VOLUME;
     private static double micAmplification = DEFAULT_MIC_AMPLIFICATION;
+    private static volatile int voiceTailMillis = DEFAULT_VOICE_TAIL_MS;
+    private static volatile int voicePreRollMillis = DEFAULT_VOICE_PRE_ROLL_MS;
+    private static volatile int pttTailMillis = DEFAULT_PTT_TAIL_MS;
     private static volatile boolean noiseSuppression = DEFAULT_NOISE_SUPPRESSION;
     private static boolean geloIcons;
     private static String audio3dMode = DEFAULT_AUDIO_3D_MODE;
@@ -161,6 +167,27 @@ public final class AkashicVoiceChatConfig {
                 0.0,
                 3.0)
             .getDouble();
+        voiceTailMillis = cfg.getInt(
+            "voiceActivationTailMs",
+            "client",
+            DEFAULT_VOICE_TAIL_MS,
+            0,
+            2000,
+            "Voice activation: how long the microphone stays open after the voice drops below the threshold, so word endings and short pauses are not cut.");
+        voicePreRollMillis = cfg.getInt(
+            "voiceActivationPreRollMs",
+            "client",
+            DEFAULT_VOICE_PRE_ROLL_MS,
+            0,
+            200,
+            "Voice activation: audio from just before the threshold was crossed that is sent too, so word beginnings are not cut. Adds that much delay.");
+        pttTailMillis = cfg.getInt(
+            "pttReleaseTailMs",
+            "client",
+            DEFAULT_PTT_TAIL_MS,
+            0,
+            1000,
+            "Push to talk: how long the microphone stays open after the key is released. Mute always closes it at once.");
         noiseSuppression = cfg.getBoolean(
             "noiseSuppression",
             "client",
@@ -382,6 +409,22 @@ public final class AkashicVoiceChatConfig {
 
     public static void setMicAmplification(double v) {
         micAmplification = v;
+    }
+
+    public static int voiceTailMillis() {
+        return voiceTailMillis;
+    }
+
+    public static int voicePreRollMillis() {
+        return voicePreRollMillis;
+    }
+
+    public static int pttTailMillis() {
+        return pttTailMillis;
+    }
+
+    public static void setPttTailMillis(int millis) {
+        pttTailMillis = Math.max(0, Math.min(1000, millis));
     }
 
     public static boolean noiseSuppression() {
