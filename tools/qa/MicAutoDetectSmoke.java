@@ -23,6 +23,7 @@ public final class MicAutoDetectSmoke {
         rationsTheSoundLockFallback();
         skipsSilentDevices();
         fingerprint();
+        phones();
         System.out.println("mic-auto-detect-smoke-ok checks=" + checks);
     }
 
@@ -197,6 +198,21 @@ public final class MicAutoDetectSmoke {
         } catch (AudioCaptureException expected) {
             check(rig.openAlOpens == before + 1, "captureBackend=javasound never touches OpenAL");
         }
+    }
+
+    private static void phones() throws Exception {
+        for (String fromTheModpack : new String[] { "auto", "javasound", "openal" }) {
+            check(AudioCaptureBackends.select(fromTheModpack, true) == AutoCaptureBackend.INSTANCE,
+                fromTheModpack + " keeps a phone from its only microphone");
+        }
+        check(AudioCaptureBackends.select("javasound", false) == AutoCaptureBackend.JAVA_SOUND_ONLY, "a computer obeys");
+        check(AudioCaptureBackends.select("openal", false) == OpenALCaptureBackend.INSTANCE, "a computer obeys");
+
+        // No javax.sound device at all, and the computer's microphone still selected in the modpack's configuration.
+        Rig phone = new Rig();
+        phone.broken.add("");
+        check(!phone.open("javasound:Headset (HyperX)").isPlayerChoice(), "a substitute");
+        phone.tried("", "openal:");
     }
 
     private static void skipsSilentDevices() throws Exception {

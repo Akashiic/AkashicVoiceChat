@@ -35,6 +35,13 @@ The mod, the Gateway and the shared protocol were read from end to end. The bugs
 
 Not done: real microphones and headsets, two or more players, a Gateway with real backends.
 
+## Open issues #2, #4, #8 and #18 (2026-12-27)
+
+- #2, #4 and #8 are done, #18 is done as far as code goes without a phone. Results per item: [`ISSUES_REGISTER.md`](ISSUES_REGISTER.md).
+- `ServerJoinDetector` reads a transfer from the world and the player controller changing together. No Forge event reports it reliably behind a proxy.
+- Handlers of group packets only queue (`GroupRequests`); the groups belong to the server thread.
+- Evidence: all QA programs pass (AUTOMATED), and a development client and server went through a second join, `/avdebug` and `/avvoice` (LIVE-OBSERVED). Not done: Velocity, Crucible, the TEOF pack, a phone.
+
 ## 3D voice (2026-12-27)
 
 The direction and loudness of proximity voices were rewritten: per-frame head positions, sources relative to the listener, a fade at the server's radius, voices at mouth height. Existing settings keep their meaning and defaults. Contract, measurements and limits: [`SPATIAL_VOICE.md`](SPATIAL_VOICE.md). Evidence: AUTOMATED. Gate G3 (listening with real players) stays open.

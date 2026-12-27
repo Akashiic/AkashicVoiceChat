@@ -40,8 +40,8 @@ public class AkashicVoiceChatPacketInviteResponse implements IMessage {
         @Override
         public IMessage onMessage(AkashicVoiceChatPacketInviteResponse msg, MessageContext ctx) {
             EntityPlayerMP responder = ctx.getServerHandler().playerEntity;
-            GroupRegistryHolder.get()
-                .respondToInvite(responder, msg.groupId, msg.accepted);
+            GroupRegistryHolder
+                .submit(responder, groups -> groups.respondToInvite(responder, msg.groupId, msg.accepted));
             return null;
         }
     }

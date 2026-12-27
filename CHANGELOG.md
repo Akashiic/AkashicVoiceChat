@@ -27,6 +27,12 @@ Full audit of client, server, network, groups, configuration, screens and Gatewa
 - **Bootstrap.** A client on a server without the mod asks less and less often, and a failed connection is tried again.
 - The missing `modern_fonts.json` that NecroTempus reported on every launch (#6).
 
+Open issues of the register (2026-12-27). Evidence: AUTOMATED, plus a development client and server (LIVE-OBSERVED).
+
+- **Voice after changing servers (#4).** The client reconnects as soon as it joins the other server. It used to wait 8 seconds for the old server's timeout and up to 6 more for a handshake that could not work.
+- **Group requests (#8)** run on the server thread. The network threads used to change the groups that a world save or a login was reading, which could end the server or disconnect a player. One request per player and tick is served, and 16 may wait.
+- **Android (#18).** `captureBackend=javasound` from a modpack no longer keeps a phone from its only microphone, a Java without `javax.sound` no longer stops the search, and an empty OpenAL device list no longer prevents the attempt. The player is told once to allow the microphone for the launcher. On a phone: to be checked.
+
 ### Changed
 - Volume and mute of other players are kept between sessions, in `config/akashicvoicechat-players.txt`.
 - The first settings screen has noise reduction and automatic gain. The old high-pass filter (`noiseSuppression`, unchanged) is under Quality.
@@ -40,6 +46,8 @@ Full audit of client, server, network, groups, configuration, screens and Gatewa
 - Noise reduction for the microphone (`client.noiseReduction`, on by default): RNNoise 0.2 ported to Java, without a native library. Clean microphones keep their sound. Adds 20 ms of delay and about 2.8 MB to the JAR. Evidence: AUTOMATED; in game: to be checked. See [microphone](docs/MICROPHONE.md).
 - Automatic gain (`client.automaticGain`) in front of the limiter. On by default, but off where the file already has a `microphoneAmplification` other than 1.0.
 - The microphone test plays your voice as others hear it, after the processing and the codec, says what is wrong with it, and stops on feedback.
+- `/avvoice status|mute|unmute|check` (permission level 3) for servers that run the voice by themselves, with the words and the rules of the Gateway's command. Mutes are saved with the world (#8).
+- Every jar knows its source (#2): the hash of the exact source tree, uncommitted files included, and the date of the commit are in the start log, `/avdebug` and `/avstats`, and in `akashicvoicechat-build.properties` inside the jar. `-PrequireClean` refuses to build changed sources; the CI uses it.
 - Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - `client.distanceCurve`: `natural` (default, the loudness by distance the mod always had) or `clear` (distant speech stays louder).
 - `/avstats`, a client command with playback counters in total and per talker: frames played, concealed, late, dropped to catch up, duplicates, resyncs, interruptions, buffer and jitter.

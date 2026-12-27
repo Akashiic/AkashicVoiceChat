@@ -119,15 +119,9 @@ public final class GroupRegistry {
     public synchronized void leaveGroup(EntityPlayerMP player, UUID groupId) {
         Group g = saved.groups.get(groupId);
         if (g == null) return;
-        if (!g.members.remove(player.getUniqueID())) return;
+        if (!g.remove(player.getUniqueID())) return;
         pendingInvites.removePlayer(player.getUniqueID());
         if (g.members.isEmpty()) saved.groups.remove(groupId);
-        else if (player.getUniqueID()
-            .equals(g.ownerId)) {
-                // The member who joined first after the owner.
-                g.ownerId = g.members.iterator()
-                    .next();
-            }
         membersChanged();
         if (g.members.isEmpty()) {
             pendingInvites.removeGroup(groupId);

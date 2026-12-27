@@ -13,6 +13,7 @@ import net.minecraft.client.audio.SoundManager;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.network.NetworkManager;
+import net.minecraft.util.ChatComponentTranslation;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.EventPriority;
@@ -49,11 +50,13 @@ public final class ClientVoiceBootstrap {
 
     private volatile boolean secretRequested = false;
     private volatile boolean wizardShown = false;
+    private boolean androidHintShown;
     private volatile long lastBootstrapRequestNanos;
     // Grows while nobody answers, as on a server without this mod.
     private long bootstrapTimeoutNanos = BOOTSTRAP_RESPONSE_TIMEOUT_NANOS;
     private long lastConnectFailureNanos = System.nanoTime() - CONNECT_RETRY_NANOS;
     private volatile long unauthenticatedSinceNanos;
+    private final ServerJoinDetector joins = new ServerJoinDetector();
     private final AcousticEngine acoustics = new AcousticEngine();
     private final MinecraftVoxels voxels = new MinecraftVoxels();
     private static volatile boolean rebootstrapRequested;
@@ -151,23 +154,23 @@ public final class ClientVoiceBootstrap {
             bootstrapTimeoutNanos = BOOTSTRAP_RESPONSE_TIMEOUT_NANOS;
             lastBootstrapRequestNanos = 0L;
             unauthenticatedSinceNanos = 0L;
+            joins.reset();
             acoustics.reset();
             return;
         }
 
+        if (joins.movedTo(mc.theWorld, mc.playerController)) {
+            // The old voice server no longer answers. Waiting for its timeout would cost up to 14 seconds of voice.
+            // The groups and the roster stay: the new server sent its own right after the join, maybe before this tick.
+            AkashicVoiceChat.LOG.info("Joined another server; reconnecting the voice");
+            forgetVoiceRoute();
+        }
         if (rebootstrapRequested) {
             rebootstrapRequested = false;
-            bootstrapTimeoutNanos = BOOTSTRAP_RESPONSE_TIMEOUT_NANOS;
-            secretRequested = false;
-            ClientSecretCache.clear();
             ClientGroupCache.clear();
             ClientPlayerRoster.clear();
-            PendingInviteQueue.clear();
-            VoiceClientHolder.stop();
-            lastBootstrapRequestNanos = 0L;
-            unauthenticatedSinceNanos = 0L;
-            acoustics.reset();
             AkashicVoiceChat.LOG.info("Voice route changed; requesting a fresh bootstrap");
+            forgetVoiceRoute();
         }
 
         // Pending group invites: pop one and show the banner if no other GUI is up.
@@ -213,6 +216,9 @@ public final class ClientVoiceBootstrap {
                 bootstrapTimeoutNanos = Math.min(2L * bootstrapTimeoutNanos, MAX_BOOTSTRAP_RESPONSE_TIMEOUT_NANOS);
                 secretRequested = false;
                 lastBootstrapRequestNanos = 0L;
+                // Without an answer there is no voice server here, and these may still be the last server's.
+                ClientGroupCache.clear();
+                ClientPlayerRoster.clear();
                 AkashicVoiceChat.LOG.debug("Voice bootstrap timed out; retrying");
             }
         } else if (activeVoice.isAuthenticated()) {
@@ -228,6 +234,12 @@ public final class ClientVoiceBootstrap {
             unauthenticatedSinceNanos = 0L;
         }
 
+        // Once per game: on a phone nothing else shows why nobody hears the player.
+        if (activeVoice != null && activeVoice.takeMicrophoneBlocked() && !androidHintShown) {
+            androidHintShown = true;
+            player.addChatMessage(new ChatComponentTranslation("akashicvoicechat.mic.android"));
+        }
+
         // In a world. Step 1: request the secret if we haven't yet.
         if (!secretRequested) {
             ClientSecretCache.clear();
@@ -239,6 +251,14 @@ public final class ClientVoiceBootstrap {
                 .sendToServer(new AkashicVoiceChatPacketRequestSecret());
             secretRequested = true;
             lastBootstrapRequestNanos = System.nanoTime();
+        }
+
+        // Two requests can cross a change of route, and then only the last secret is valid.
+        activeVoice = VoiceClientHolder.get();
+        if (activeVoice != null && !activeVoice.isAuthenticated()
+            && ClientSecretCache.hasSecret()
+            && !activeVoice.isSession(ClientSecretCache.getSessionId())) {
+            VoiceClientHolder.stop();
         }
 
         // Step 2: once the secret arrives, open the UDP voice connection.
@@ -317,6 +337,19 @@ public final class ClientVoiceBootstrap {
                     p.heardVoices(),
                     AkashicVoiceChatConfig.acousticSettings()));
         }
+    }
+
+    private void forgetVoiceRoute() {
+        bootstrapTimeoutNanos = BOOTSTRAP_RESPONSE_TIMEOUT_NANOS;
+        secretRequested = false;
+        ClientSecretCache.clear();
+        PendingInviteQueue.clear();
+        VoiceClientHolder.stop();
+        lastBootstrapRequestNanos = 0L;
+        // A failure to reach the last server says nothing about this one.
+        lastConnectFailureNanos = System.nanoTime() - CONNECT_RETRY_NANOS;
+        unauthenticatedSinceNanos = 0L;
+        acoustics.reset();
     }
 
     /** Every rendered frame, not every tick: 20 updates per second are audible as steps while turning. */

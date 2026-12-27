@@ -1,4 +1,6 @@
+import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
+import org.gradle.process.internal.ExecException
 
 plugins {
     id("com.gtnewhorizons.gtnhconvention")
@@ -48,10 +50,71 @@ tasks.named<org.gradle.jvm.tasks.Jar>("shadowJar") {
     }
 }
 
+// Which source a jar was built from. The version names the commit, but every build from a changed tree would carry the
+// same "-dirty". The tree hash covers the uncommitted files too, so two different sources never look alike.
+abstract class BuildIdentityTask : DefaultTask() {
+    @get:Inject
+    abstract val execution: ExecOperations
+
+    @get:Inject
+    abstract val layout: ProjectLayout
+
+    @get:Input
+    abstract val requireClean: Property<Boolean>
+
+    @get:OutputDirectory
+    abstract val folder: DirectoryProperty
+
+    private fun git(index: File?, vararg arguments: String): String {
+        val output = ByteArrayOutputStream()
+        execution.exec {
+            workingDir = layout.projectDirectory.asFile
+            if (index != null) environment("GIT_INDEX_FILE", index.absolutePath)
+            commandLine(listOf("git") + arguments)
+            standardOutput = output
+            errorOutput = ByteArrayOutputStream()
+        }
+        return output.toString(Charsets.UTF_8).trim()
+    }
+
+    @TaskAction
+    fun write() {
+        val index = File(temporaryDir, "index")
+        index.delete()
+        val identity = try {
+            // A private index, so the one of the repository stays as it is.
+            git(index, "read-tree", "HEAD")
+            git(index, "add", "--all")
+            val tree = git(index, "write-tree")
+            val dirty = tree != git(null, "rev-parse", "HEAD^{tree}")
+            check(!dirty || !requireClean.get()) { "The source tree has uncommitted changes, and -PrequireClean is set" }
+            mapOf(
+                "commit" to git(null, "rev-parse", "HEAD"),
+                "tree" to tree,
+                "dirty" to dirty.toString(),
+                // The time of the commit, not of the build: the same source gives the same jar.
+                "date" to git(null, "log", "-1", "--format=%cI"),
+            )
+        } catch (noRepository: ExecException) {
+            check(!requireClean.get()) { "Not a git checkout, and -PrequireClean is set" }
+            emptyMap()
+        }
+        folder.get().file("akashicvoicechat-build.properties").asFile
+            .writeText(identity.entries.joinToString("") { "${it.key}=${it.value}\n" })
+    }
+}
+
+val buildIdentity by tasks.registering(BuildIdentityTask::class) {
+    requireClean = providers.gradleProperty("requireClean").map { it != "false" }.orElse(false)
+    folder = layout.buildDirectory.dir("generated/build-identity")
+    outputs.upToDateWhen { false }
+}
+
 // Shared wire/crypto source consumed by both the Forge mod and the platform modules.
 sourceSets {
     main {
         java.srcDir("shared/client-protocol/src/main/java")
+        resources.srcDir(buildIdentity)
     }
 }
 
