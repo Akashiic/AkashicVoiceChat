@@ -8,21 +8,21 @@ Legend - Evidence: LO = LIVE-OBSERVED, ST = STATIC, AU = AUTOMATED, none = no ev
 |---:|---|---|---|---|---|---|
 | 1 | Stable-v1 homologation tracker (pinned) | tracking | - | - | `PROJECT_STATE.md` | umbrella |
 | 2 | Closed 2026-12-27 (fixed in PR 30). Version label is not a build identity (pinned) | provenance | medium | ST + LO | `VERSIONING_AND_PROVENANCE.md` | blocks attribution of all field evidence |
-| 3 | OpenAL natives unlinked after sound-system reload (pinned) | defect | high | LO (desktop) | F1 | blocks #14; related #5, #17 |
+| 3 | Closed 2026-12-27 (moved to #1). OpenAL natives unlinked after sound-system reload (pinned) | defect | high | LO (desktop) | F1 | blocks #14; related #5, #17 |
 | 4 | Closed 2026-12-27 (fixed in PR 30; behind Velocity to be checked). Voice-server timeouts around backend transfers (direct mode) | defect | medium | LO | F2 (H2) | related #9, #10 |
-| 5 | Output-recovery events in ordinary sessions | defect | medium | LO | F3 | related #3, #14 |
+| 5 | Closed 2026-12-27 (moved to #1). Output-recovery events in ordinary sessions | defect | medium | LO | F3 | related #3, #14 |
 | 6 | Closed 2026-12-27 (fixed in PR 27). Missing `modern_fonts.json` ERROR every launch | defect | low | LO | F4 | - |
 | 7 | Closed 2026-12-27 (audited: at most 8 buffers per channel). Audio-thread OOM in `PlaybackChannel.recycleProcessed` | defect | low | LO (once) | F5 | related #3 |
 | 8 | Closed 2026-12-27 (reviewed in PR 30). Re-verify carried-over items from CONTINUITY | verification | - | ST | `PROJECT_STATE.md` section 5 | overlaps #3 |
-| 9 | G1 Controlled backend process restart | gate | - | none live | `HOMOLOGATION.md` | needs #2, #4 |
-| 10 | G2 Two-client WAN listening | gate | - | none live | `HOMOLOGATION.md` | needs #2, #3, #4 |
-| 11 | G3 Acoustic review + AGC/limiter (implemented, listening test open) | gate | - | none | `HOMOLOGATION.md` | needs #10 |
-| 12 | G4 Real mobile acceptance (failing on tested runs) | gate | - | LO (negative) | F6, F7 | needs #17, #18 |
-| 13 | G5 Controlled production canary | gate | - | none | `HOMOLOGATION.md` | needs G1-G4 triage |
-| 14 | G6 Premium live acceptance | gate | - | none live | `HOMOLOGATION.md` | needs #3, #5 |
+| 9 | Closed 2026-12-27 (moved to #1). G1 Controlled backend process restart | gate | - | none live | `HOMOLOGATION.md` | needs #2, #4 |
+| 10 | Closed 2026-12-27 (moved to #1). G2 Two-client WAN listening | gate | - | none live | `HOMOLOGATION.md` | needs #2, #3, #4 |
+| 11 | Closed 2026-12-27 (moved to #1). G3 Acoustic review + AGC/limiter (implemented, listening test open) | gate | - | none | `HOMOLOGATION.md` | needs #10 |
+| 12 | Closed 2026-12-27 (moved to #1). G4 Real mobile acceptance (failing on tested runs) | gate | - | LO (negative) | F6, F7 | needs #17, #18 |
+| 13 | Closed 2026-12-27 (moved to #1). G5 Controlled production canary | gate | - | none | `HOMOLOGATION.md` | needs G1-G4 triage |
+| 14 | Closed 2026-12-27 (moved to #1). G6 Premium live acceptance | gate | - | none live | `HOMOLOGATION.md` | needs #3, #5 |
 | 15 | Closed 2026-12-27 (superseded by CI, run 52136774009 on a099e57). Re-execute builds and QA from committed source | build | - | none | `BUILD_AND_QA.md` | related #2, #16 |
-| 16 | Build and promotion workflow | workflow | - | ST | `FRAGMENTATION_MAP.md` | related #2, #15 |
-| 17 | RC7 output-health poll kills playback thread on LWJGL 3 | defect | high | LO (device, once) | F7 (H3) | blocks #12 |
+| 16 | Closed 2026-12-27 (workflow in place; decisions left are in #1). Build and promotion workflow | workflow | - | ST | `FRAGMENTATION_MAP.md` | related #2, #15 |
+| 17 | Closed 2026-12-27 (moved to #1). RC7 output-health poll kills playback thread on LWJGL 3 | defect | high | LO (device, once) | F7 (H3) | blocks #12 |
 | 18 | No audio capture backend opens a microphone on device | defect | high | LO (device, 10/10) | F6 | blocks #12 |
 
 ## Updates of 2026-12-27
@@ -68,4 +68,4 @@ On a device: allow the microphone for the launcher, start the current jar and re
 
 ## How to maintain
 
-When an issue changes state on GitHub, update this table and cite the evidence file in the same commit as any change to `PROJECT_STATE.md` or `HOMOLOGATION.md`. Do not close a gate issue without a dated folder under `docs/evidence/` holding the primitive observations.
+When an issue changes state on GitHub, update this table and cite the evidence file in the same commit as any change to `PROJECT_STATE.md` or `HOMOLOGATION.md`. Since 2026-12-27 the live tests are one checklist, #1, and issues #3, #5, #9 to #14 and #17 were closed into it. Closing them confirmed nothing: a gate stays OPEN in `HOMOLOGATION.md`, and its box in #1 stays unticked, until a dated folder under `docs/evidence/` holds the primitive observations.

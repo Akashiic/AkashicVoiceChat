@@ -58,7 +58,7 @@ Não existe pasta "Akashic Compatibility Lab". Os projetos relacionados encontra
 1. Identidade de build única (#2): feita em 27/12/2026. Reconstruir a partir de um commit limpo (#15).
 2. Triar os defeitos de campo (#3, #4, #5, #7, #17, #18) com testes de regressão que usem o OpenAL real / LWJGL 3.
 3. Itens herdados (#8): reverificados em 27/12/2026.
-4. Só depois rodar os portões ao vivo G1–G6 (#9–#14).
+4. Só depois rodar os portões ao vivo G1–G6. Desde 27/12/2026 todos os testes ao vivo estão num checklist só, a issue #1; nenhum portão foi aprovado.
 
 ## Regras que continuam valendo
 

@@ -48,18 +48,18 @@ CLIENT59's own receipt is explicit: `wan_remote_peer_proven: false`, `remote_voi
 1. A gate is PASS only with recorded primitive observations (command, source identity, process identity, log path, exit status). The V3 evaluators derive PASS/HOLD from observations and **fail closed** on missing or non-numeric counters, contradictory baseline/final state, or any Agent drop delta in a normal canary.
 2. `READY_FOR_STABLE_REVIEW` from an evaluator still requires a human review; it is not a deployment approval.
 3. A synthetic result never substitutes for a live observation.
-4. Defects found in the field reopen the affected gates. As of this document, issues #3–#5 (OpenAL natives after sound reload; handshake timeouts after transfer; hot-plug event frequency) should be triaged **before** the live premium acceptance in §5 is attempted, otherwise the acceptance would test a path that is known to misbehave.
+4. Defects found in the field reopen the affected gates. As of this document, the findings of issues #3–#5 (OpenAL natives after sound reload; handshake timeouts after transfer; hot-plug event frequency) should be triaged **before** the live premium acceptance in §5 is attempted, otherwise the acceptance would test a path that is known to misbehave.
 
 ## 5. Gate status
 
 | # | Gate | Required evidence | State | Issue |
 |---|---|---|---|---|
-| G1 | Controlled backend process restart | Real restart of the authorised backend/Agent, voice recovers, no stale session or leak, status receipts before/after | OPEN | #9 |
-| G2 | Two-client remote listening | Two real clients, bidirectional audible speech, preferably cross-backend, session-bound counters rising on both sides | OPEN | #10 |
-| G3 | Acoustic review + AGC/limiter decision | Physical mic/speaker/headset pass (clipping, echo, pumping, intelligibility) with noise reduction and AGC. Decision of 2026-12-27: implement and qualify; implemented, AUTOMATED ([`MICROPHONE.md`](MICROPHONE.md)), not heard yet | OPEN | #11 |
-| G4 | Real mobile acceptance | Pojav (legacy) + Amethyst on real devices: capture, playback, touch PTT, focus/background, thermal, battery, prolonged session | OPEN — failing on the tested device runs of RC7 (no microphone backend; playback thread loss). Both were worked on since; to be repeated with the current jar and the launcher's microphone permission | #12, #17, #18 |
-| G5 | Controlled production canary | Operator/player feedback, rollback ready, stable telemetry, explicit acceptance | OPEN | #13 |
-| G6 | Premium live acceptance | Headset unplug/replug during remote voice; outdoor/room/cave/underwater listening; nametag + PTT visual acceptance | OPEN | #14 |
+| G1 | Controlled backend process restart | Real restart of the authorised backend/Agent, voice recovers, no stale session or leak, status receipts before/after | OPEN | #1 |
+| G2 | Two-client remote listening | Two real clients, bidirectional audible speech, preferably cross-backend, session-bound counters rising on both sides | OPEN | #1 |
+| G3 | Acoustic review + AGC/limiter decision | Physical mic/speaker/headset pass (clipping, echo, pumping, intelligibility) with noise reduction and AGC. Decision of 2026-12-27: implement and qualify; implemented, AUTOMATED ([`MICROPHONE.md`](MICROPHONE.md)), not heard yet | OPEN | #1 |
+| G4 | Real mobile acceptance | Pojav (legacy) + Amethyst on real devices: capture, playback, touch PTT, focus/background, thermal, battery, prolonged session | OPEN — failing on the tested device runs of RC7 (no microphone backend; playback thread loss). Both were worked on since; to be repeated with the current jar and the launcher's microphone permission | #1, #18 |
+| G5 | Controlled production canary | Operator/player feedback, rollback ready, stable telemetry, explicit acceptance | OPEN | #1 |
+| G6 | Premium live acceptance | Headset unplug/replug during remote voice; outdoor/room/cave/underwater listening; nametag + PTT visual acceptance | OPEN | #1 |
 
 ## 6. Live procedure (V3.8 order)
 
