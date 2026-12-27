@@ -2,7 +2,8 @@ package dev.akashic.voicechat.client;
 
 /**
  * Voice activation with a tail and a pre-roll. Opens at the configured threshold, stays open down to 6 dB below it and
- * for {@code tailFrames} after the last such frame. With no tail and no pre-roll it is a plain threshold. Pure and confined to the capture thread.
+ * for {@code tailFrames} after the last such frame. With no tail and no pre-roll it is a plain threshold. Pure and
+ * confined to the capture thread.
  */
 public final class SpeechGate {
 
@@ -21,8 +22,8 @@ public final class SpeechGate {
     }
 
     /**
-     * @param token the capture authorization; audio buffered under another one is discarded, so nothing recorded before a
-     *              mute or a mode change is ever sent
+     * @param token the capture authorization; audio buffered under another one is discarded, so nothing recorded before
+     *              a mute or a mode change is ever sent
      * @return how many frames to send now: 0, or the pre-roll plus this one. Read them with {@link #frame}.
      */
     public int offer(short[] pcm, double rms, double threshold, Object token) {
