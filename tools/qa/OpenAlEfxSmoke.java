@@ -23,7 +23,8 @@ public final class OpenAlEfxSmoke {
                         throw new AssertionError("Profile not applied: " + profile);
                     }
                 }
-                channel = new PlaybackChannel(4f);                channel.setEnvironmentEffects(effects.auxiliarySlot(), effects.directFilter());
+                channel = new PlaybackChannel();
+                channel.setEnvironmentEffects(effects.auxiliarySlot(), effects.directFilter());
                 channel.setSpatial(true);
                 channel.setPosition(2f, 1f, -3f);
                 channel.close();

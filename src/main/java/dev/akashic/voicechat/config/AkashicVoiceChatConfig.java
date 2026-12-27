@@ -24,6 +24,7 @@ public final class AkashicVoiceChatConfig {
     public static final boolean DEFAULT_NOISE_SUPPRESSION = false;
     public static final String DEFAULT_AUDIO_3D_MODE = "normal";
     public static final double DEFAULT_REFERENCE_DISTANCE = 4.0;
+    public static final String DEFAULT_DISTANCE_CURVE = "natural";
     public static final String DEFAULT_SELECTED_MIC_MIXER = "";
     public static final String DEFAULT_SELECTED_SPEAKER_MIXER = "";
     public static final boolean DEFAULT_FIRST_RUN_COMPLETE = false;
@@ -51,6 +52,7 @@ public final class AkashicVoiceChatConfig {
     private static boolean geloIcons;
     private static String audio3dMode = DEFAULT_AUDIO_3D_MODE;
     private static double referenceDistance = DEFAULT_REFERENCE_DISTANCE;
+    private static String distanceCurve = DEFAULT_DISTANCE_CURVE;
     private static String selectedMicMixer = DEFAULT_SELECTED_MIC_MIXER;
     private static String selectedSpeakerMixer = DEFAULT_SELECTED_SPEAKER_MIXER;
     private static boolean firstRunComplete = DEFAULT_FIRST_RUN_COMPLETE;
@@ -188,6 +190,12 @@ public final class AkashicVoiceChatConfig {
                 1.0,
                 64.0)
             .getDouble();
+        distanceCurve = cfg.getString(
+            "distanceCurve",
+            "client",
+            DEFAULT_DISTANCE_CURVE,
+            "How voices get quieter beyond referenceDistance: natural (6 dB per doubling) | clear (4 dB per doubling, distant speech stays louder).",
+            new String[] { "natural", "clear" });
 
         selectedMicMixer = cfg.getString(
             "selectedMicMixer",
@@ -266,6 +274,8 @@ public final class AkashicVoiceChatConfig {
             .set(audio3dMode);
         cfg.get("client", "referenceDistance", DEFAULT_REFERENCE_DISTANCE)
             .set(referenceDistance);
+        cfg.get("client", "distanceCurve", DEFAULT_DISTANCE_CURVE)
+            .set(distanceCurve);
         cfg.get("client", "selectedMicMixer", DEFAULT_SELECTED_MIC_MIXER)
             .set(selectedMicMixer);
         cfg.get("client", "selectedSpeakerMixer", DEFAULT_SELECTED_SPEAKER_MIXER)
@@ -410,6 +420,10 @@ public final class AkashicVoiceChatConfig {
 
     public static double referenceDistance() {
         return referenceDistance;
+    }
+
+    public static String distanceCurve() {
+        return distanceCurve;
     }
 
     public static String selectedMicMixer() {

@@ -35,9 +35,9 @@ public final class PlaybackChannel implements AudioPlayback.Channel {
     private float y;
     private float z;
     private boolean spatial = true;
-    private float maxDistance = Float.NaN;
+    private float distanceGain = 1f;
 
-    public PlaybackChannel(float referenceDistance) {
+    public PlaybackChannel() {
         gainBackend = detectGainBackend();
         floatBytes = gainBackend == VoiceGain.Backend.FLOAT_HEADROOM
             ? BufferUtils.createByteBuffer(AudioFormatSpec.FRAME_SAMPLES * 4)
@@ -49,9 +49,10 @@ public final class PlaybackChannel implements AudioPlayback.Channel {
         this.sourceId = src.get(0);
 
         try {
-            AL10.alSourcef(sourceId, AL10.AL_REFERENCE_DISTANCE, referenceDistance);
-            AL10.alSourcef(sourceId, AL10.AL_ROLLOFF_FACTOR, 1.0f);
-            AL10.alSourcei(sourceId, AL10.AL_SOURCE_RELATIVE, AL10.AL_FALSE);
+            // The listener and the distance model belong to Minecraft. Voice places its own sources instead:
+            // positions arrive in the listener's frame and distance is part of the source gain.
+            AL10.alSourcei(sourceId, AL10.AL_SOURCE_RELATIVE, AL10.AL_TRUE);
+            AL10.alSourcef(sourceId, AL10.AL_ROLLOFF_FACTOR, 0f);
             if (gainBackend == VoiceGain.Backend.EXTENDED_SOURCE) {
                 AL10.alSourcef(sourceId, AL10.AL_MAX_GAIN, VoiceGain.MAX_GAIN);
                 if (AL10.alGetSourcef(sourceId, AL10.AL_MAX_GAIN) != VoiceGain.MAX_GAIN)
@@ -94,7 +95,7 @@ public final class PlaybackChannel implements AudioPlayback.Channel {
 
     public void setGain(float gain) {
         if (!VoiceGain.valid(gain) || gain == voiceGain) return;
-        float nativeGain = VoiceGain.sourceGain(gainBackend, gain);
+        float nativeGain = VoiceGain.sourceGain(gainBackend, gain) * (spatial ? distanceGain : 1f);
         float boost = VoiceGain.pcmBoost(gainBackend, gain);
         AL10.alSourcef(sourceId, AL10.AL_GAIN, nativeGain);
         if (AL10.alGetSourcef(sourceId, AL10.AL_GAIN) != nativeGain)
@@ -118,6 +119,18 @@ public final class PlaybackChannel implements AudioPlayback.Channel {
         voiceGain = gain;
     }
 
+    @Override
+    public void setDistanceGain(float gain) {
+        if (!Float.isFinite(gain) || gain < 0f || gain > 1f || gain == distanceGain) return;
+        if (spatial) applySourceGain(gain);
+        distanceGain = gain;
+    }
+
+    /** Distance never touches the PCM boost, so queued audio stays valid while a speaker moves. */
+    private void applySourceGain(float distance) {
+        AL10.alSourcef(sourceId, AL10.AL_GAIN, VoiceGain.sourceGain(gainBackend, voiceGain) * distance);
+    }
+
     public String gainBackendName() {
         return gainBackend.name();
     }
@@ -138,29 +151,24 @@ public final class PlaybackChannel implements AudioPlayback.Channel {
         AL10.alSourcei(sourceId, EFX10.AL_DIRECT_FILTER, filter);
     }
 
-    public void setMaxDistance(float maxDistance) {
-        if (!Float.isFinite(maxDistance) || maxDistance <= 0F || maxDistance == this.maxDistance) return;
-        AL10.alSourcef(sourceId, AL10.AL_MAX_DISTANCE, maxDistance);
-        this.maxDistance = maxDistance;
-    }
-
     /**
      * Toggle 3D positional audio. When false, the source plays as if at the listener's
-     * head — flat, no falloff. Useful for non-spatial mode (e.g. group chat).
+     * head: centered, with no falloff. Used for groups and when 3D is off.
      */
     public void setSpatial(boolean spatial) {
         if (this.spatial == spatial) return;
-        AL10.alSourcei(sourceId, AL10.AL_SOURCE_RELATIVE, spatial ? AL10.AL_FALSE : AL10.AL_TRUE);
-        // Cached world coordinates and the native source position differ in flat mode.
+        // The cached offset and the native source position differ in flat mode.
         // Reapply on every mode transition, even when the speaker has not moved.
+        applySourceGain(spatial ? distanceGain : 1f);
         AL10.alSource3f(sourceId, AL10.AL_POSITION, spatial ? x : 0f, spatial ? y : 0f, spatial ? z : 0f);
         // A failed/partial binding call must not suppress the next retry.
         this.spatial = spatial;
     }
 
+    /** Offset from the listener in the listener's own frame: x right, y up, z back. */
     public void setPosition(float x, float y, float z) {
         if (x != this.x || y != this.y || z != this.z) {
-            // Remember movement while flat without moving a listener-relative source.
+            // Remember movement while flat without moving the centered source.
             // For a spatial source, commit the cache only after the binding call returns.
             if (spatial) AL10.alSource3f(sourceId, AL10.AL_POSITION, x, y, z);
             this.x = x;

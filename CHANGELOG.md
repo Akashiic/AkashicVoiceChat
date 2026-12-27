@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 ## [Unreleased]
 
 ### Fixed
+- 3D voice: the mod no longer overwrites Minecraft's OpenAL listener 20 times per second, which fought the game's own position for every sound. Voices follow the picture frame by frame, keep left and right when the listener looks straight up or down, come from the mouth instead of the feet, and no longer jump from ear to ear at close range. Evidence: AUTOMATED, with recordings of the OpenAL library of TEOF 7.9. In game: to be checked. See [3D voice](docs/SPATIAL_VOICE.md).
+- A voice fades out over the last fifth of the server's radius instead of being cut. The direct server now tells current clients its radius; older clients receive the same frames as before.
 - A client without a working microphone tried to open one every three seconds for the whole session. Each OpenAL attempt held Minecraft's sound lock, so a slow driver could freeze the game again and again. The search now waits 3 to 60 seconds between attempts, and a failed OpenAL attempt pauses OpenAL for 2 to 10 minutes. Evidence: AUTOMATED with scripted devices; the reported computer has not tested this build.
 - Opening a microphone no longer blocks the threads that draw the game or move voice. A device that opens but sends nothing for five seconds is replaced.
 - The microphone screens no longer erase a saved microphone that is unplugged or has a new USB port number.
@@ -17,6 +19,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 - AkashicVoiceChat now uses `dev.akashic.voicechat`, branded packets and JARs, new plugin IDs, and a shared channel and authentication namespace. Follow the [migration guide](docs/MIGRATION.md) for the coordinated upgrade.
 
 ### Added
+- `client.distanceCurve`: `natural` (default, the loudness by distance the mod always had) or `clear` (distant speech stays louder).
 - GitHub Actions builds the mod and the platform modules and runs every QA program on each pull request.
 - Repository consolidation (2026-10-04): upstream ProxyChat history completed, uncommitted active tree snapshotted (`ee8920f`), RC7 source imported (`26023d4`), evidence archive (`docs/evidence/`), operator tooling (`tools/homologation/rc7-v3.8/`), project documentation, issue register.
 - [`docs/FIELD_EVIDENCE_2026-10.md`](docs/FIELD_EVIDENCE_2026-10.md): first analysis of real client logs.

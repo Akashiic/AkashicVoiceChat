@@ -1,16 +1,14 @@
 package dev.akashic.voicechat.client.playback;
 
-import java.nio.FloatBuffer;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.lwjgl.BufferUtils;
-import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.ALCcontext;
 
 import dev.akashic.voicechat.AkashicVoiceChat;
@@ -18,6 +16,9 @@ import dev.akashic.voicechat.client.MicGate;
 import dev.akashic.voicechat.client.acoustics.AcousticProfile;
 import dev.akashic.voicechat.client.acoustics.AcousticRoutingPolicy;
 import dev.akashic.voicechat.client.audio.OpenAlAccess;
+import dev.akashic.voicechat.client.spatial.DistanceCurve;
+import dev.akashic.voicechat.client.spatial.SpatialScene;
+import dev.akashic.voicechat.client.spatial.VoicePlacement;
 import dev.akashic.voicechat.common.StreamEpochTracker;
 
 public final class AudioPlayback {
@@ -28,7 +29,8 @@ public final class AudioPlayback {
 
         void setPosition(float x, float y, float z);
 
-        void setMaxDistance(float value);
+        /** Loudness left after distance, 0..1, applied on top of the voice gain. */
+        default void setDistanceGain(float value) {}
 
         // Legacy internal test sinks can ignore unity gain; real channels override this.
         default void setGain(float value) {
@@ -44,7 +46,7 @@ public final class AudioPlayback {
 
     interface ChannelFactory {
 
-        Channel create(float referenceDistance);
+        Channel create();
     }
 
     private final ChannelFactory channelFactory;
@@ -57,6 +59,7 @@ public final class AudioPlayback {
     private static final int FRAME_POOL_SIZE = 128;
     private static final long OUTPUT_HEALTH_POLL_NANOS = 500_000_000L;
     private static final int OUTPUT_UNAVAILABLE_CONFIRMATIONS = 3;
+    private static final long PLACEMENT_INTERVAL_NANOS = 8_000_000L;
 
     private static volatile AudioPlayback instance;
 
@@ -64,8 +67,8 @@ public final class AudioPlayback {
     private final BlockingQueue<PlaybackFrame> pendingFrames = new ArrayBlockingQueue<>(FRAME_POOL_SIZE);
     private final BlockingQueue<PlaybackFrame> freeFrames = new ArrayBlockingQueue<>(FRAME_POOL_SIZE);
     private final Map<UUID, Channel> channels = new HashMap<>();
-    private final Map<UUID, Boolean> sourceSpatial = new HashMap<>();
-    private final FloatBuffer listenerOrientation = BufferUtils.createFloatBuffer(6);
+    // Written by the audio worker. Concurrent so that the client thread can read where voices are.
+    private final Map<UUID, VoicePlacement> placements = new ConcurrentHashMap<>();
     private final AtomicLong droppedTasks = new AtomicLong();
     private final AtomicLong droppedFrames = new AtomicLong();
     private final AtomicLong outputRecoveries = new AtomicLong();
@@ -108,23 +111,15 @@ public final class AudioPlayback {
     private volatile String outputRecoveryReason = "";
     private volatile String outputDeviceName = "";
 
-    // Latest-value mailbox: producer updates are bounded and independent of lossy tasks.
-    // Only the audio worker writes applied* fields or calls the native bindings.
-    private final Object poseLock = new Object();
-    private boolean poseKnown;
-    private long poseRevision;
-    private float listenerX;
-    private float listenerY;
-    private float listenerZ;
-    private float listenerPitch;
-    private float listenerYaw;
+    // Latest-value mailbox: the client thread publishes, only the audio worker places sources.
+    private volatile SpatialScene scene;
+    private volatile DistanceCurve distanceCurve = DistanceCurve.NATURAL;
+    private long lastPlacementNanos;
     private float appliedListenerGain = 1f;
     private boolean appliedSpatial = true;
-    private boolean appliedPoseKnown;
-    private long appliedPoseRevision;
     private boolean gainFailureLogged;
     private boolean spatialFailureLogged;
-    private boolean poseFailureLogged;
+    private boolean placementFailureLogged;
 
     private AudioPlayback() {
         this(PlaybackChannel::new);
@@ -161,6 +156,10 @@ public final class AudioPlayback {
 
     public void setReferenceDistance(float referenceDistance) {
         this.referenceDistance = referenceDistance;
+    }
+
+    public void setDistanceCurve(DistanceCurve curve) {
+        if (curve != null) this.distanceCurve = curve;
     }
 
     public void setListenerGain(float gain) {
@@ -295,7 +294,7 @@ public final class AudioPlayback {
                 iterator.remove();
                 channelEpochs.remove(sender);
                 channelSpeakerTokens.remove(sender);
-                sourceSpatial.remove(sender);
+                placements.remove(sender);
             }
         }
     }
@@ -355,26 +354,20 @@ public final class AudioPlayback {
         if (frame != null) freeFrames.offer(frame);
     }
 
-    public void updateListener(float x, float y, float z, float pitchRad, float yawRad) {
-        if (!running || !Float.isFinite(x)
-            || !Float.isFinite(y)
-            || !Float.isFinite(z)
-            || !Float.isFinite(pitchRad)
-            || !Float.isFinite(yawRad)) return;
-        synchronized (poseLock) {
-            if (poseKnown && x == listenerX
-                && y == listenerY
-                && z == listenerZ
-                && pitchRad == listenerPitch
-                && yawRad == listenerYaw) return;
-            listenerX = x;
-            listenerY = y;
-            listenerZ = z;
-            listenerPitch = pitchRad;
-            listenerYaw = yawRad;
-            poseKnown = true;
-            poseRevision++;
+    /** Client thread, once per rendered frame. The audio worker always uses the newest scene. */
+    public void updateScene(SpatialScene next) {
+        if (running && next != null) scene = next;
+    }
+
+    /** World positions of the voices being heard in 3D, for client-side effects. Any thread. */
+    public Map<UUID, SpatialScene.Point> spatialSpeakers() {
+        Map<UUID, SpatialScene.Point> result = new HashMap<>();
+        for (Map.Entry<UUID, VoicePlacement> entry : placements.entrySet()) {
+            SpatialScene.Point position = entry.getValue()
+                .position();
+            if (position != null) result.put(entry.getKey(), position);
         }
+        return result;
     }
 
     /** Called on every audio cycle, even when no new PCM arrives. */
@@ -418,7 +411,8 @@ public final class AudioPlayback {
         if (spatialChanged || profileChanged || spatialFailureLogged) {
             try {
                 for (Map.Entry<UUID, Channel> entry : channels.entrySet()) {
-                    boolean sourceIsSpatial = Boolean.TRUE.equals(sourceSpatial.get(entry.getKey()));
+                    VoicePlacement placement = placements.get(entry.getKey());
+                    boolean sourceIsSpatial = placement != null && placement.spatial();
                     boolean effectiveSpatial = requestedSpatial && sourceIsSpatial;
                     entry.getValue()
                         .setSpatial(effectiveSpatial);
@@ -436,48 +430,39 @@ public final class AudioPlayback {
             }
         }
 
-        final long revision;
-        final float x;
-        final float y;
-        final float z;
-        final float pitch;
-        final float yaw;
-        synchronized (poseLock) {
-            if (!poseKnown || (appliedPoseKnown && poseRevision == appliedPoseRevision)) return;
-            revision = poseRevision;
-            x = listenerX;
-            y = listenerY;
-            z = listenerZ;
-            pitch = listenerPitch;
-            yaw = listenerYaw;
-        }
-        // No native operation runs while holding the producer's publication lock.
-        try {
-            AL10.alListener3f(AL10.AL_POSITION, x, y, z);
-            float cosPitch = (float) Math.cos(pitch);
-            float lookX = -(float) Math.sin(yaw) * cosPitch;
-            float lookY = -(float) Math.sin(pitch);
-            float lookZ = (float) Math.cos(yaw) * cosPitch;
-            listenerOrientation.clear();
-            listenerOrientation.put(lookX)
-                .put(lookY)
-                .put(lookZ)
-                .put(0f)
-                .put(1f)
-                .put(0f)
-                .flip();
-            AL10.alListener(AL10.AL_ORIENTATION, listenerOrientation);
-            // A newer publication remains pending; a partial failure is not acknowledged.
-            appliedPoseRevision = revision;
-            appliedPoseKnown = true;
-            poseFailureLogged = false;
-        } catch (RuntimeException | LinkageError failure) {
-            if (!poseFailureLogged) {
-                poseFailureLogged = true;
-                AkashicVoiceChat.LOG
-                    .warn("Voice listener pose update failed; retrying on a later audio cycle", failure);
+        placeChannels(System.nanoTime());
+    }
+
+    /** Keeps every voice in place between its 20 ms frames, so turning the head is heard at once. */
+    private void placeChannels(long now) {
+        if (now - lastPlacementNanos < PLACEMENT_INTERVAL_NANOS) return;
+        lastPlacementNanos = now;
+        boolean complete = true;
+        for (Map.Entry<UUID, Channel> entry : channels.entrySet()) {
+            try {
+                place(entry.getKey(), entry.getValue(), now);
+            } catch (RuntimeException | LinkageError failure) {
+                complete = false;
+                if (!placementFailureLogged) {
+                    placementFailureLogged = true;
+                    AkashicVoiceChat.LOG
+                        .warn("Voice position update failed; retrying on a later audio cycle", failure);
+                }
             }
         }
+        if (complete) placementFailureLogged = false;
+    }
+
+    private void place(UUID sender, Channel channel, long now) {
+        VoicePlacement placement = placements.get(sender);
+        if (placement == null || !placement.spatial()) return;
+        if (!placement.update(sender, scene, distanceCurve, referenceDistance, maxDistance, now)) {
+            // No pose yet: a voice from an unknown place must not play at full volume.
+            channel.setDistanceGain(0F);
+            return;
+        }
+        channel.setPosition(placement.x(), placement.y(), placement.z());
+        channel.setDistanceGain(placement.gain());
     }
 
     public void dropChannel(UUID senderId) {
@@ -487,7 +472,7 @@ public final class AudioPlayback {
             Channel ch = channels.remove(senderId);
             channelEpochs.remove(senderId);
             channelSpeakerTokens.remove(senderId);
-            sourceSpatial.remove(senderId);
+            placements.remove(senderId);
             releaseChannel(ch);
         });
     }
@@ -503,7 +488,7 @@ public final class AudioPlayback {
         Channel channel = channels.remove(senderId);
         channelEpochs.remove(senderId);
         channelSpeakerTokens.remove(senderId);
-        sourceSpatial.remove(senderId);
+        placements.remove(senderId);
         releaseChannel(channel);
     }
 
@@ -542,7 +527,7 @@ public final class AudioPlayback {
         channels.clear();
         channelEpochs.clear();
         channelSpeakerTokens.clear();
-        sourceSpatial.clear();
+        placements.clear();
         appliedListeningState = state;
     }
 
@@ -562,7 +547,7 @@ public final class AudioPlayback {
                 iterator.remove();
                 channelEpochs.remove(sender);
                 channelSpeakerTokens.remove(sender);
-                sourceSpatial.remove(sender);
+                placements.remove(sender);
             }
         }
     }
@@ -745,7 +730,7 @@ public final class AudioPlayback {
         channels.clear();
         channelEpochs.clear();
         channelSpeakerTokens.clear();
-        sourceSpatial.clear();
+        placements.clear();
         PlaybackFrame pending;
         while ((pending = pendingFrames.poll()) != null) freeFrames.offer(pending);
         if (environmentEffects != null) {
@@ -754,7 +739,6 @@ public final class AudioPlayback {
         }
         appliedListenerGain = Float.NaN;
         appliedSpatial = !spatial;
-        appliedPoseKnown = false;
         appliedAcousticProfile = null;
     }
 
@@ -784,7 +768,7 @@ public final class AudioPlayback {
         }
         Channel ch = channels.get(frame.senderId);
         if (ch == null) {
-            ch = channelFactory.create(referenceDistance);
+            ch = channelFactory.create();
             try {
                 ch.setGain(
                     listenerGain * speakerControls.state(frame.senderId)
@@ -797,17 +781,16 @@ public final class AudioPlayback {
             channelEpochs.put(frame.senderId, frame.streamEpoch);
             channelSpeakerTokens.put(frame.senderId, frame.speakerStateToken);
         }
-        sourceSpatial.put(frame.senderId, frame.sourceSpatial);
+        VoicePlacement placement = placements.computeIfAbsent(frame.senderId, ignored -> new VoicePlacement());
+        placement.setSpatial(frame.sourceSpatial);
         boolean effectiveSpatial = spatial && frame.sourceSpatial;
+        // Place the source before it can start, also while global 3D playback is disabled.
+        if (frame.sourceSpatial) {
+            placement.receive(frame.x, frame.y, frame.z, frame.maxDistance);
+            place(frame.senderId, ch, System.nanoTime());
+        }
         ch.setSpatial(effectiveSpatial);
         applyEnvironmentRoute(ch, spatial, frame.sourceSpatial, appliedAcousticProfile);
-        // Preserve the latest world position even while global 3D playback is disabled.
-        ch.setPosition(frame.x, frame.y, frame.z);
-        if (effectiveSpatial) {
-            float effectiveMaxDistance = Float.isFinite(frame.maxDistance) && frame.maxDistance > 0F ? frame.maxDistance
-                : maxDistance;
-            ch.setMaxDistance(effectiveMaxDistance);
-        }
         if (!acceptSpeakerState(frame)) {
             closeChannel(frame.senderId);
             droppedFrames.incrementAndGet();
@@ -817,14 +800,7 @@ public final class AudioPlayback {
         if (measureLevels) {
             float gain = listenerGain * speakerControls.state(frame.senderId)
                 .scale();
-            if (effectiveSpatial) {
-                synchronized (poseLock) {
-                    if (!poseKnown) return;
-                    double dx = frame.x - listenerX, dy = frame.y - listenerY, dz = frame.z - listenerZ;
-                    double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    if (distance > referenceDistance) gain *= referenceDistance / distance;
-                }
-            }
+            if (effectiveSpatial) gain *= placement.gain();
             float amplitude = (float) MicGate.computeRms(frame.pcm()) * gain;
             audibleLevel = Math.max(audibleLevel, Math.min(1F, amplitude));
         }
@@ -845,17 +821,15 @@ public final class AudioPlayback {
     }
 
     private void initOpenAlBindings() {
-        AL10.alDistanceModel(AL10.AL_INVERSE_DISTANCE_CLAMPED);
         if (environmentEffects != null) environmentEffects.close();
         environmentEffects = VoiceEnvironmentEffects.create();
         if (environmentEffects.supported()) environmentEffects.apply(acousticProfile);
         appliedAcousticProfile = acousticProfile;
         appliedListenerGain = listenerGain;
         appliedSpatial = spatial;
-        appliedPoseKnown = false;
         gainFailureLogged = false;
         spatialFailureLogged = false;
-        poseFailureLogged = false;
+        placementFailureLogged = false;
     }
 
     private void shutdownOpenAl() {
@@ -870,7 +844,7 @@ public final class AudioPlayback {
         channels.clear();
         channelEpochs.clear();
         channelSpeakerTokens.clear();
-        sourceSpatial.clear();
+        placements.clear();
         streamEpochs.clear();
         tasks.clear();
         PlaybackFrame pending;

@@ -23,6 +23,10 @@ The Forge mod and the shared protocol are Java 21 source and bytecode (class maj
 
 Not done: a session with players on the converted jar. Table 2 below still describes RC7.
 
+## 3D voice (2026-12-27)
+
+The direction and loudness of proximity voices were rewritten: per-frame head positions, sources relative to the listener, a fade at the server's radius, voices at mouth height. Existing settings keep their meaning and defaults. Contract, measurements and limits: [`SPATIAL_VOICE.md`](SPATIAL_VOICE.md). Evidence: AUTOMATED. Gate G3 (listening with real players) stays open.
+
 ## 1. Evidence grading used throughout
 
 | Grade | Meaning |

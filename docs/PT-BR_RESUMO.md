@@ -4,6 +4,8 @@ Segure **X** para falar. O menu Jade abre com **O** por padrão. Em **Configura�
 
 **Java 21 (27/12/2026):** o mod agora é compilado para Java 21, o mesmo que o TEOF 7.9 exige. Ele não abre mais em Java 8. Configurações, protocolo e canal de rede não mudaram, então cliente e servidor podem ser atualizados em momentos diferentes.
 
+**Voz 3D (27/12/2026):** a direção e o volume por distância foram refeitos. A voz acompanha a imagem quadro a quadro, sai da boca do jogador, mantém esquerda e direita ao olhar para cima ou para baixo e some aos poucos no limite do alcance, sem corte. As configurações existentes continuam valendo; `distanceCurve=clear` é uma opção nova que deixa a voz distante mais audível. Medido em gravações com o OpenAL do TEOF 7.9; falta ouvir no jogo. Detalhes: [`SPATIAL_VOICE.md`](SPATIAL_VOICE.md).
+
 Para atualizar uma instalação existente, consulte o [guia de migração](MIGRATION.md). O histórico abaixo se refere ao RC7.
 
 **Data:** 2026-10-04 · **Estado:** release candidate **RC7**, sem versão estável, sem deploy de produção aprovado.

@@ -12,6 +12,7 @@ public final class VoiceConnection implements AutoCloseable {
     final SessionCrypto crypto;
     private final MediaRateLimiter inboundRateLimiter = new MediaRateLimiter();
     private volatile long lastSeenNanos;
+    private volatile boolean acceptsRange;
 
     public VoiceConnection(UUID playerId, SocketAddress remoteAddress, SessionCrypto crypto) {
         if (crypto == null) throw new IllegalArgumentException("crypto");
@@ -23,6 +24,15 @@ public final class VoiceConnection implements AutoCloseable {
 
     public void touch() {
         lastSeenNanos = System.nanoTime();
+    }
+
+    /** A client that offers capabilities also reads sound frames that state how far they are delivered. */
+    void offeredCapabilities() {
+        acceptsRange = true;
+    }
+
+    boolean acceptsRange() {
+        return acceptsRange;
     }
 
     boolean allowInboundDatagram(int bytes) {

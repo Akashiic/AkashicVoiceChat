@@ -56,7 +56,8 @@ public class CommonEvents {
         if (registry != null) registry.maintenanceTick();
         List<EntityPlayerMP> players = server.getConfigurationManager().playerEntityList;
         for (EntityPlayerMP p : players) {
-            PlayerStateRegistry.update(p.getUniqueID(), p.dimension, p.posX, p.posY, p.posZ);
+            PlayerStateRegistry
+                .update(p.getUniqueID(), p.dimension, p.posX, p.posY, p.posZ, p.posY + p.getEyeHeight());
             LegacyGatewayAgentHolder.updateLocalIdentity(p.getCommandSenderName(), p.getUniqueID());
         }
     }

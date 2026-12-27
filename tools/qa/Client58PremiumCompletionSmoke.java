@@ -94,7 +94,7 @@ public final class Client58PremiumCompletionSmoke {
 
     private static void sharedReloadRequiresQuiesce() {
         try {
-            AudioPlayback playback = new AudioPlayback(referenceDistance -> new NoopChannel());
+            AudioPlayback playback = new AudioPlayback(() -> new NoopChannel());
             java.lang.reflect.Field controllerField = AudioPlayback.class.getDeclaredField("outputRecovery");
             controllerField.setAccessible(true);
             OutputRecoveryController controller = (OutputRecoveryController) controllerField.get(playback);
@@ -114,7 +114,6 @@ public final class Client58PremiumCompletionSmoke {
     private static final class NoopChannel implements AudioPlayback.Channel {
         @Override public void setSpatial(boolean value) { }
         @Override public void setPosition(float x, float y, float z) { }
-        @Override public void setMaxDistance(float value) { }
         @Override public void enqueue(short[] pcm) { }
         @Override public void close() { }
     }

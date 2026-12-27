@@ -18,7 +18,8 @@ final class BukkitPositionSnapshots {
         }
         Map<UUID, PositionSnapshot> next = new HashMap<>();
         for (Player player : Bukkit.getOnlinePlayers()) {
-            Location location = player.getLocation();
+            // Voices come from the mouth, not from the feet.
+            Location location = player.getEyeLocation();
             next.put(player.getUniqueId(), new PositionSnapshot(
                 player.getWorld().getKey().toString(),
                 location.getX(), location.getY(), location.getZ()));
