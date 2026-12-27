@@ -24,6 +24,7 @@ import dev.akashic.voicechat.client.acoustics.AcousticEngine;
 import dev.akashic.voicechat.client.acoustics.AcousticScene;
 import dev.akashic.voicechat.client.acoustics.MinecraftVoxels;
 import dev.akashic.voicechat.client.audio.OpenAlAccess;
+import dev.akashic.voicechat.client.audio.OutputDeviceSwitch;
 import dev.akashic.voicechat.client.audio.capture.OpenALCaptureBackend;
 import dev.akashic.voicechat.client.groups.ClientGroupCache;
 import dev.akashic.voicechat.client.groups.ClientPlayerRoster;
@@ -309,7 +310,9 @@ public final class ClientVoiceBootstrap {
         if (p.claimSharedOutputReload()) {
             try {
                 if (!MixerBridge.handles(p.outputRecoveryReason()) && !p.contextReplaced()) {
-                    restartEngine(mc.getSoundHandler());
+                    String reason = p.outputRecoveryReason();
+                    boolean deviceOnly = "DISCONNECTED".equals(reason) || "DEFAULT_CHANGED".equals(reason);
+                    if (!deviceOnly || !OutputDeviceSwitch.toDefault()) restartEngine(mc.getSoundHandler());
                 }
                 p.sharedOutputReloadIssued();
             } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {

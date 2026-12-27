@@ -160,6 +160,7 @@ akashicvoicechat.stats.offline=Voice is not connected.
 akashicvoicechat.stats.total=Voice received: %s frames played, %s concealed, %s recovered, %s late, %s interruptions
 akashicvoicechat.stats.other=Dropped to catch up: %s, duplicates: %s, resyncs: %s
 akashicvoicechat.stats.link=Connection to the voice server: %s incoming loss; frames repeated per packet: %s receiving, %s sending
+akashicvoicechat.stats.output=Sound output: %s frames lost, %s stalls (longest %s ms), %s sound engine restarts
 akashicvoicechat.stats.talker=%s: %s played, %s concealed, %s recovered, %s late, %s interruptions, buffer %s ms, jitter %s ms
 akashicvoicechat.moderation.status=Voice moderation: %s muted
 akashicvoicechat.moderation.unavailable=Voice moderation is not available right now.

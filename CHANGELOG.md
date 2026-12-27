@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 ## [Unreleased]
 
 ### Fixed
+- Voice no longer stops while other mods run at the end of a tick or while Minecraft loads a sound. Both held the lock that voice shares with the game, and stalls from 100 ms on were heard as gaps. On LWJGL 3 with OpenAL Soft, the runtime of TEOF 7.9, voice now plays without that lock; elsewhere nothing changes. Delay left by a stall is caught up by playing 1% faster. Evidence: AUTOMATED (simulated game: 35% of the voice lost before with a 500 ms stall per second, 0 now; `OpenAlTeardownSmoke`). In game: to be checked. See [audio recovery](docs/AUDIO_RECOVERY.md).
+- `/avstats` has a sound output line. Frames that were lost after decoding did not appear in any counter.
+- Without AkashicMixer, a lost or changed headset moves the sound engine to the default output instead of restarting it, when OpenAL can.
+- A microphone opened through OpenAL survives a restart of the sound engine on LWJGL 3 and is always closed. A restart by another mod used to leave it open.
+- A driver without a free sound source writes one log entry every 30 seconds instead of 50 per second.
 - Voices no longer echo under trees, on porches, in houses or in tunnels. The old test called almost any covered place a cave. Reverb now needs a space that is closed, large and reverberant for a full second. Evidence: AUTOMATED; not heard in game yet. See [environmental acoustics](docs/ENVIRONMENTAL_ACOUSTICS.md).
 - Reverb no longer drowns distant voices. It now fades with the voice, and its level is limited by speech clarity.
 - 3D voice: the mod no longer overwrites Minecraft's OpenAL listener 20 times per second, which fought the game's own position for every sound. Voices follow the picture frame by frame, keep left and right when the listener looks straight up or down, come from the mouth instead of the feet, and no longer jump from ear to ear at close range. Evidence: AUTOMATED, with recordings of the OpenAL library of TEOF 7.9. In game: to be checked. See [3D voice](docs/SPATIAL_VOICE.md).

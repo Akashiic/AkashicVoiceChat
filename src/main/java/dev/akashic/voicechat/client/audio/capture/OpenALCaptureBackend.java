@@ -139,6 +139,8 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
 
     /** Release both the meter and live capture before our own restart unloads their driver. */
     public static void beforeSoundRestart() {
+        // On LWJGL 3 nothing is unloaded, and the microphone goes on through the restart.
+        if (OpenAlAccess.libraryStaysLoaded()) return;
         synchronized (OpenAlAccess.LOCK) {
             for (Device capture : ACTIVE.toArray(new Device[0])) capture.close();
         }
@@ -182,10 +184,13 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
             if (length < 2) return 0;
 
             long since = System.nanoTime();
+            // A capture device does not belong to the game's context. Only LWJGL 2 ties them together, by unloading the
+            // library; on LWJGL 3 the microphone waits for nobody, or a long tick would overrun its 160 ms buffer.
+            boolean independent = OpenAlAccess.libraryStaysLoaded();
             while (!closed) {
-                synchronized (OpenAlAccess.LOCK) {
-                    if (!OpenAlAccess.paused()) {
-                        if (owner != OpenAlAccess.context()) return -1;
+                synchronized (independent ? this : OpenAlAccess.LOCK) {
+                    if (independent || !OpenAlAccess.paused()) {
+                        if (!independent && owner != OpenAlAccess.context()) return -1;
                         try {
                             if (closed) return -1;
                             int available = availableSamples();
@@ -238,8 +243,17 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
         public void close() {
             synchronized (OpenAlAccess.LOCK) {
                 if (closed) return;
-                closed = true;
                 ACTIVE.remove(this);
+                if (OpenAlAccess.libraryStaysLoaded()) {
+                    // The device outlives the engine it was opened with. Leaving it open would keep the microphone
+                    // busy.
+                    synchronized (this) {
+                        closed = true;
+                        safeClose(device);
+                    }
+                    return;
+                }
+                closed = true;
                 OpenAlAccess.cleanup(() -> { if (owner == OpenAlAccess.context()) safeClose(device); });
             }
         }
