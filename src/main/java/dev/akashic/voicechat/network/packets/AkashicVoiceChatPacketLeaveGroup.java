@@ -36,8 +36,7 @@ public class AkashicVoiceChatPacketLeaveGroup implements IMessage {
         @Override
         public IMessage onMessage(AkashicVoiceChatPacketLeaveGroup msg, MessageContext ctx) {
             EntityPlayerMP player = ctx.getServerHandler().playerEntity;
-            GroupRegistryHolder.get()
-                .leaveGroup(player, msg.groupId);
+            GroupRegistryHolder.submit(player, groups -> groups.leaveGroup(player, msg.groupId));
             return null;
         }
     }

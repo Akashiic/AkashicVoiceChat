@@ -19,6 +19,7 @@ import dev.akashic.voicechat.common.crypto.HandshakeProof;
 import dev.akashic.voicechat.common.crypto.SessionCrypto;
 import dev.akashic.voicechat.common.crypto.SessionKeys;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
+import dev.akashic.voicechat.server.moderation.VoiceMutes;
 
 /** Where a direct server says a voice comes from, and how far it says it reaches. Real server, loopback UDP. */
 public final class SpatialDeliverySmoke {
@@ -58,7 +59,17 @@ public final class SpatialDeliverySmoke {
             check(oldFrame != null && oldFrame.isSpatial() && oldFrame.y == (float) MOUTH, "older client frame");
 
             check(distant.receiveVoice() == null, "voice crossed the delivery radius");
+
+            VoiceMutes mutes = new VoiceMutes("test");
+            VoiceMutes.use(mutes);
+            check(mutes.set(speaker.id, true) && !mutes.set(speaker.id, true), "mute not counted once");
+            speaker.talk(8);
+            check(old.receiveVoice() == null, "a muted player was heard");
+            check(mutes.set(speaker.id, false), "not unmuted");
+            speaker.talk(9);
+            check(old.receiveVoice() != null, "an unmuted player stayed silent");
         } finally {
+            VoiceMutes.use(null);
             server.stop();
         }
         System.out.println("SPATIAL_DELIVERY_OK radius=" + radius);

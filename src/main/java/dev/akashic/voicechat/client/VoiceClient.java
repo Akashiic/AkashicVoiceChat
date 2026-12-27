@@ -134,6 +134,8 @@ public final class VoiceClient {
     private volatile long lastKeepAliveNanos;
     private volatile long lastServerPacketNanos;
     private volatile boolean micFailureLogged;
+    /** Waits for the game thread to tell the player, once per failure. */
+    private volatile boolean microphoneBlocked;
     private final MicRetryPolicy micRetry = new MicRetryPolicy();
     // Guarded by this. A stop while a device is still opening must win over the late result.
     private int micGeneration;
@@ -220,6 +222,16 @@ public final class VoiceClient {
 
     public boolean isAuthenticated() {
         return authenticated;
+    }
+
+    boolean isSession(UUID other) {
+        return java.util.Objects.equals(sessionId, other);
+    }
+
+    boolean takeMicrophoneBlocked() {
+        boolean blocked = microphoneBlocked;
+        if (blocked) microphoneBlocked = false;
+        return blocked;
     }
 
     public boolean needsFreshBootstrap() {
@@ -803,6 +815,10 @@ public final class VoiceClient {
             AkashicVoiceChat.LOG.warn(
                 "Microphone unavailable: {}. Plug one in or pick it in the voice menu; the search goes on",
                 failure);
+            if (AndroidRuntime.isPresent()) {
+                AkashicVoiceChat.LOG.warn("On Android the launcher needs the system's microphone permission");
+                microphoneBlocked = true;
+            }
         } else {
             AkashicVoiceChat.LOG.debug("Microphone still unavailable: {}", failure);
         }

@@ -29,6 +29,15 @@ public final class JavaSoundCaptureBackend implements AudioCaptureBackend {
 
     @Override
     public AudioCaptureDevice open(String deviceId) throws AudioCaptureException {
+        try {
+            return openLine(deviceId);
+        } catch (LinkageError failure) {
+            // An Android launcher's Java can lack javax.sound. The search has to go on to OpenAL.
+            throw new AudioCaptureException("this Java has no JavaSound", failure);
+        }
+    }
+
+    private static AudioCaptureDevice openLine(String deviceId) throws AudioCaptureException {
         AudioFormat format = captureFormat();
         DataLine.Info lineInfo = new DataLine.Info(TargetDataLine.class, format);
         String mixerName = mixerName(deviceId);
@@ -72,11 +81,11 @@ public final class JavaSoundCaptureBackend implements AudioCaptureBackend {
 
     @Override
     public List<AudioCaptureDeviceInfo> listDevices() {
-        AudioFormat format = captureFormat();
-        DataLine.Info lineInfo = new DataLine.Info(TargetDataLine.class, format);
         List<AudioCaptureDeviceInfo> result = new ArrayList<>();
+        DataLine.Info lineInfo;
         Mixer.Info[] mixerInfos;
         try {
+            lineInfo = new DataLine.Info(TargetDataLine.class, captureFormat());
             mixerInfos = AudioSystem.getMixerInfo();
         } catch (Throwable failure) {
             rethrowFatal(failure);

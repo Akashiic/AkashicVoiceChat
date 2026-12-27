@@ -8,8 +8,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChatComponentTranslation;
 
+import dev.akashic.voicechat.BuildIdentity;
 import dev.akashic.voicechat.client.jitter.PlayoutStats;
 
 /** Client command {@code /avstats}: how incoming voice has been playing on this machine. */
@@ -37,6 +39,7 @@ public final class AvStatsCommand extends CommandBase {
 
     @Override
     public void processCommand(ICommandSender sender, String[] args) {
+        sender.addChatMessage(new ChatComponentText("AkashicVoiceChat " + BuildIdentity.describe()));
         VoiceClient client = VoiceClientHolder.get();
         if (client == null) {
             sender.addChatMessage(new ChatComponentTranslation("akashicvoicechat.stats.offline"));

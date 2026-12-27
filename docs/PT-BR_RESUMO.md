@@ -14,6 +14,8 @@ Em **Configurações → Ambiente**, escolha **Desligado**, **Sutil**, **Natural
 
 **Revisão completa (27/12/2026):** todo o código foi lido e os erros encontrados foram corrigidos. Os principais: voz perdida em salas cheias pelo Gateway, jogador que ficava mudo para os outros depois de reconectar, tarefas que paravam até reiniciar o jogo, estalos com o ganho do microfone acima de 100% e grupos lidos enquanto mudavam. Configuração, teclas e grupos da época do nome AkashicVoice agora são trazidos sozinhos. Passou em todos os testes automáticos e num cliente e servidor reais no Java 21; falta testar com jogadores e microfones. A lista está no [CHANGELOG](../CHANGELOG.md).
 
+**Issues #2, #4, #8 e #18 (27/12/2026):** a voz agora volta assim que você entra em outro servidor da rede, em vez de esperar até 14 segundos. `/avdebug` (servidor) e `/avstats` (cliente) mostram exatamente de qual código o jar foi feito. `/avvoice mute <jogador>` silencia a voz de alguém no servidor, e o silêncio continua valendo depois de reiniciar. Pedidos de grupo não mexem mais nos dados enquanto o mundo é salvo. No Android, o mod sempre tenta o microfone pelo OpenAL do launcher e avisa quando falta a permissão; a causa das 10 falhas antigas só um aparelho confirma. Testado de forma automática e num cliente e servidor de desenvolvimento; falta a rede real.
+
 Para atualizar uma instalação existente, consulte o [guia de migração](MIGRATION.md). O histórico abaixo se refere ao RC7.
 
 **Data:** 2026-10-04 · **Estado:** release candidate **RC7**, sem versão estável, sem deploy de produção aprovado.
@@ -49,9 +51,9 @@ Não existe pasta "Akashic Compatibility Lab". Os projetos relacionados encontra
 
 ## O que fazer em seguida (ordem recomendada)
 
-1. Definir identidade de build única (#2, #16) e reconstruir a partir de um commit limpo (#15).
+1. Identidade de build única (#2): feita em 27/12/2026. Reconstruir a partir de um commit limpo (#15).
 2. Triar os defeitos de campo (#3, #4, #5, #7, #17, #18) com testes de regressão que usem o OpenAL real / LWJGL 3.
-3. Reverificar os itens herdados (#8).
+3. Itens herdados (#8): reverificados em 27/12/2026.
 4. Só depois rodar os portões ao vivo G1–G6 (#9–#14).
 
 ## Regras que continuam valendo
