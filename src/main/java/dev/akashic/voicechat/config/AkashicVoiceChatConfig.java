@@ -8,7 +8,6 @@ import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.config.Property;
 
 import dev.akashic.voicechat.AkashicVoiceChat;
-
 import dev.akashic.voicechat.client.acoustics.AcousticEngine;
 import dev.akashic.voicechat.client.acoustics.AcousticIntensity;
 
