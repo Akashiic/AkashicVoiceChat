@@ -2,11 +2,11 @@
 
 Server-side platform for cross-backend and cross-protocol AkashicVoiceChat routing.
 
-The platform is intentionally isolated from the Forge 1.7.10 client artifact. The client/common wire remains Java 8; Paper/SVC modules target Java 21; the Velocity 4.0.0 gateway targets Java 25.
+The platform is intentionally isolated from the Forge 1.7.10 client artifact. The client/common wire and the Paper/SVC modules target Java 21; the Velocity 4.0.0 gateway targets Java 25.
 
 ## Modules
 
-- `client-protocol`: the exact Java 8 AV wire/crypto source shared with the legacy client.
+- `client-protocol`: the exact AV wire/crypto source shared with the Forge client.
 - `bridge-core`: Minecraft-independent bridge/session models.
 - `agent-protocol`: authenticated Paper-agent ↔ Gateway protocol with a dedicated key domain.
 - `svc-paper`: Paper 1.21.1 adapter built only against the public Simple Voice Chat API 2.6.20.
@@ -19,7 +19,7 @@ The local integration path is implemented and QA-tested, but is not yet approved
 Implemented/tested locally:
 - Forge legacy `AkashicVoiceChat` bootstrap framing and proxy-triggered rebootstrap on backend transfer;
 - backend-bound voice identities and 256-bit bootstrap secrets;
-- client ↔ Gateway UDP HELLO/CHALLENGE/AUTH_RESPONSE/AES-GCM using the same Java 8 source as the mod;
+- client ↔ Gateway UDP HELLO/CHALLENGE/AUTH_RESPONSE/AES-GCM using the same source as the mod;
 - authenticated PSK agent channel with HKDF domain separation, AES-GCM, replay protection and reconnect handling;
 - raw Opus passthrough through SVC `AudioSender` / `PlayerAudioListener` adapter paths;
 - proxy UUID ↔ local Bukkit UUID binding by exact player name for offline-mode/proxy deployments;

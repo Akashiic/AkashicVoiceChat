@@ -10,12 +10,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 - The microphone screens no longer erase a saved microphone that is unplugged or has a new USB port number.
 
 ### Changed
+- The mod is Java 21 (class major 65) and no longer loads on Java 8. TEOF 7.9 already refuses to start on anything older. Wire protocol, channel, permissions and configuration are unchanged, so old and new clients and servers still talk to each other. Evidence: BUILD + AUTOMATED (58 of 58 QA programs on Java 21, the OpenAL ones on LWJGL 3.4.3 with lwjgl3ify 3.1.2). In game: to be checked.
 - `captureBackend=auto` finds a microphone by itself: the selected one, the system default (JavaSound, then OpenAL), then other real devices. It follows devices as they are plugged in and returns to the selected one. It never picks Stereo Mix or an audio cable by name, and it ignores the system default when nothing else exists. A computer that has other devices and still uses one of them as its default keeps that default. `captureBackend=javasound` searches the same way without OpenAL. Modpacks should ship `selectedMicMixer` empty. See [audio recovery](docs/AUDIO_RECOVERY.md).
 - Jade now covers all ten voice submenus. Brisa and Gelo icons scale up to 128 × 128 pixels per icon. Push-to-talk defaults to X and preserves saved bindings.
 - Voice playback follows the optional AkashicMixer voice channel and coordinates OpenAL recovery during device changes. Physical headset testing remains pending. See [audio recovery](docs/AUDIO_RECOVERY.md).
 - AkashicVoiceChat now uses `dev.akashic.voicechat`, branded packets and JARs, new plugin IDs, and a shared channel and authentication namespace. Follow the [migration guide](docs/MIGRATION.md) for the coordinated upgrade.
 
 ### Added
+- GitHub Actions builds the mod and the platform modules and runs every QA program on each pull request.
 - Repository consolidation (2026-10-04): upstream ProxyChat history completed, uncommitted active tree snapshotted (`ee8920f`), RC7 source imported (`26023d4`), evidence archive (`docs/evidence/`), operator tooling (`tools/homologation/rc7-v3.8/`), project documentation, issue register.
 - [`docs/FIELD_EVIDENCE_2026-10.md`](docs/FIELD_EVIDENCE_2026-10.md): first analysis of real client logs.
 

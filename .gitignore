@@ -49,3 +49,7 @@ layout.json
 # Nested Gradle module outputs (platform/gateway/bridge modules)
 **/build/
 **/.gradle/
+
+# Scratch folders of the config smoke tests
+/agent46-config-*/
+/quality15-config-*/

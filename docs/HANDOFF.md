@@ -16,7 +16,7 @@ Akashic Voice is a spatial Opus voice chat for Minecraft 1.7.10 / Forge. The eng
 4. Preserve other workers' local changes. Never `reset`, `clean` or `stash` something you did not create.
 5. Review passes by one assistant are not independent external review. Do not describe them as such.
 6. The newest verified source/runtime evidence outranks an older summary.
-7. Keep Java 8 compatibility in `src/` and `shared/client-protocol/` (class major 52); modern dependencies live only under `platform/`.
+7. `src/` and `shared/client-protocol/` are Java 21 (class major 65) since 2026-12-27, never newer; platform dependencies live only under `platform/`.
 8. Candidate-copy rule: never trust `.gradle` or configuration-cache state copied between trees; final Gradle evidence from a copied tree uses `--no-configuration-cache`, and a green build is insufficient unless the packaged JAR proves class origin from the current tree.
 
 ## 3. What was done in this consolidation (and what was not)

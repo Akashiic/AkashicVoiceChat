@@ -77,16 +77,19 @@ with zipfile.ZipFile(jar) as zf:
     missing_notices = required_notices - names
     if missing_notices:
         raise SystemExit("missing license notices: %r" % sorted(missing_notices))
-    majors = set()
+    majors = {"mod": set(), "libraries": set()}
     for name in names:
         if not name.endswith(".class"):
             continue
         data = zf.read(name)[:8]
         if len(data) != 8 or data[:4] != b"\xca\xfe\xba\xbe":
             raise SystemExit("invalid class header: " + name)
-        majors.add(struct.unpack(">H", data[6:8])[0])
-    if majors != {52}:
-        raise SystemExit("distribution is not exclusively Java 8 bytecode: %r" % sorted(majors))
+        shaded = "/shadow/" in name or not name.startswith("dev/akashic/voicechat/")
+        majors["libraries" if shaded else "mod"].add(struct.unpack(">H", data[6:8])[0])
+    if majors["mod"] != {65}:
+        raise SystemExit("mod classes are not exclusively Java 21 bytecode: %r" % sorted(majors["mod"]))
+    if max(majors["libraries"]) > 65:
+        raise SystemExit("a bundled library needs a newer Java than 21: %r" % sorted(majors["libraries"]))
 
     inventory = zf.read("META-INF/licenses/native-opus/THIRD-PARTY.txt").decode("utf-8")
     checked = 0
@@ -106,6 +109,6 @@ with zipfile.ZipFile(jar) as zf:
         checked += 1
 
 print(
-    "distribution-jar-smoke-ok classes_java8=%d jni=%d natives=%d notices=%d inventory=%d"
+    "distribution-jar-smoke-ok classes=%d jni=%d natives=%d notices=%d inventory=%d"
     % (sum(1 for n in names if n.endswith(".class")), len(expected_jni), len(expected_natives), len(required_notices), checked)
 )

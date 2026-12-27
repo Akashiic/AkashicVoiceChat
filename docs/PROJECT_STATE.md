@@ -12,6 +12,17 @@ The Forge implementation reads the local `client.iconTheme` preference (`brisa` 
 
 The editable SVG sheets use the row order of `IconRenderer.Icon`. Export each sheet as a 512 × 512 transparent PNG with 256 × 256 and 128 × 128 variants under `src/main/resources/assets/akashicvoicechat/textures/gui/` and keep its texture metadata. Export the separate `jade.svg` gem at 128 × 128. Run `tools/qa/JadeThemeSmoke.java` on the Forge development classpath to check the icon states, preference round trip, layout and drag behavior.
 
+## Java 21 conversion (2026-12-27)
+
+The Forge mod and the shared protocol are Java 21 source and bytecode (class major 65). Reason and evidence:
+
+- TEOF 7.9 ships `!AkashicJava21Only-1.1.0.jar`, a core mod that stops the game on any Java other than 21, with lwjgl3ify 3.1.2 and LWJGL 3.4.3. Its MTR 4.0.5 jar already holds 894 classes of major 65 (STATIC, read from the published pack).
+- Crucible accepts Java 21 classes: its FML class scanner is patched to ASM 9 and it ships ASM 9.9.1 (STATIC, read from its source at `945aae8`).
+- All 58 QA programs pass on Java 21, the three OpenAL ones on the LWJGL 3 of the pack instead of LWJGL 2 (AUTOMATED).
+- The field reports of October (LWJGL 2.9.1, Java 8) describe the previous client. `UnsatisfiedLinkError` after a sound reload (#3) belongs to LWJGL 2; the behavior on LWJGL 3 has to be observed again.
+
+Not done: a session with players on the converted jar. Table 2 below still describes RC7.
+
 ## 1. Evidence grading used throughout
 
 | Grade | Meaning |

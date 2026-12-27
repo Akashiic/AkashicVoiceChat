@@ -8,17 +8,22 @@
 |---|---|---|
 | Gradle | Wrapper, Gradle 9.3.1 (`gradle/wrapper/gradle-wrapper.properties`) | wrapper at repo root |
 | JDK for Gradle | 21 launcher, 25 daemon (see `gradle/gradle-daemon-jvm.properties`) | Temurin 21.0.11, Temurin 25.0.3 (`~/.jdks`) |
-| JDK for Java 8 matrix | a real JDK 8 `javac 1.8.x` (QA fails otherwise) | `C:\Program Files\Java\jdk-1.8`; earlier documents cite 8u411 — confirm before quoting |
+| JDK for the QA programs | 21 (`JAVA21_HOME`, or an installed one) | Temurin 21.0.11 |
+| JDK for the decompiled Minecraft | Azul Zulu 8 and 17, downloaded by Gradle | - |
 | Python | for `tools/qa/*.py` | not recorded |
 | Minecraft / Forge | 1.7.10 / 10.13.4.1614 | Technic *Forbidden Series* client |
 
-The mod produces **Java 8 bytecode (class major 52)**. The Gateway needs Java 25 (Velocity 4.0.0), the Paper bridge and Addon API Java 21.
+The mod produces **Java 21 bytecode (class major 65)** since 2026-12-27; the shaded Concentus stays at 52. The convention's `enableModernJavaSyntax = modern` compiles with JDK 25, so `build.gradle.kts` pins `release` to 21: without the pin the jar carries class major 69 and no player can load it. The Gateway needs Java 25 (Velocity 4.0.0), the Paper bridge and Addon API Java 21.
 
-## 2. Build commands (documented, not re-run)
+## 2. Build commands
+
+GitHub Actions (`.github/workflows/build.yml`) runs all of this on every pull request.
 
 ```text
 ./gradlew clean build                        # Forge mod  -> build/libs/
 ./gradlew -p platform --console=plain build  # Gateway, Paper bridge, bridge-core, agent-protocol, addon-api
+./gradlew assemble qaClasspath               # what the QA programs need
+python tools/qa/run_mic_recovery_qa.py <label> --all-smokes   # every QA program, on Java 21
 ```
 
 - `verifyNativeOpusBundle` (root `build.gradle.kts`) validates the SHA-256 of the bundled native Opus artifact (`e4d67fb9…1c30`) before `shadowJar` may package it.
@@ -27,7 +32,7 @@ The mod produces **Java 8 bytecode (class major 52)**. The Gateway needs Java 25
 
 ## 3. QA assets in this repository
 
-`tools/qa/` holds 73 files — Java 8 smoke, fuzz, soak and probe programs plus Python runners:
+`tools/qa/` holds Java smoke, fuzz, soak and probe programs plus Python runners. The `OpenAl*` programs run on the LWJGL 3 and lwjgl3ify of TEOF 7.9 (`Lwjgl3Launcher` rewrites `org.lwjgl` to `org.lwjglx`, as lwjgl3ify does in the game), with OpenAL Soft's silent device:
 
 | Runner / helper | Purpose |
 |---|---|

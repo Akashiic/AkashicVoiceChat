@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] Java 8 bytecode preserved in `src/` and `shared/client-protocol/` (class major 52)
+- [ ] Java 21 bytecode, nothing newer, in `src/` and `shared/client-protocol/` (class major 65)
 - [ ] No secrets, production host/port, player identifiers, JARs, zips or raw logs committed
 - [ ] `docs/PROJECT_STATE.md`, `docs/HOMOLOGATION.md`, `docs/ISSUES_REGISTER.md` updated if a gate or issue changed state
 - [ ] `CHANGELOG.md` updated under *Unreleased*

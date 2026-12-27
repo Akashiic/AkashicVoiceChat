@@ -2,6 +2,8 @@
 
 Segure **X** para falar. O menu Jade abre com **O** por padrão. Em **Configurações → Tema dos ícones**, alterne entre **Brisa** (padrão, com contornos) e **Gelo** (ícones sólidos). Em janelas pequenas, o botão de configurações aparece como **Ajustes**. A escolha vale também para o HUD e fica salva neste cliente. Use **Todos** para buscar jogadores ou redefinir o volume individual. O volume por jogador vale só para a sessão atual.
 
+**Java 21 (27/12/2026):** o mod agora é compilado para Java 21, o mesmo que o TEOF 7.9 exige. Ele não abre mais em Java 8. Configurações, protocolo e canal de rede não mudaram, então cliente e servidor podem ser atualizados em momentos diferentes.
+
 Para atualizar uma instalação existente, consulte o [guia de migração](MIGRATION.md). O histórico abaixo se refere ao RC7.
 
 **Data:** 2026-10-04 · **Estado:** release candidate **RC7**, sem versão estável, sem deploy de produção aprovado.
@@ -10,7 +12,7 @@ Este é um resumo para o dono do projeto (Gabriel / `Akashiic`). Os documentos t
 
 ## O que é
 
-Voice chat espacial (Opus) para Minecraft 1.7.10 / Forge 10.13.4.1614, derivado do ProxyChat (MIT, Julius Meinking) e reescrito para a Rede Akashic. Cliente em Java 8; transporte UDP 24454 com HKDF-SHA-256 + AES-128-GCM; codec libopus nativo com Concentus como reserva. Os "companions" de Paper (1.21.1, Simple Voice Chat 2.6.20) e Velocity (4.0.0) ficam dentro do próprio projeto, na pasta `platform/`.
+Voice chat espacial (Opus) para Minecraft 1.7.10 / Forge 10.13.4.1614, derivado do ProxyChat (MIT, Julius Meinking) e reescrito para a Rede Akashic. Mod em Java 21, no cliente e no servidor; transporte UDP 24454 com HKDF-SHA-256 + AES-128-GCM; codec libopus nativo com Concentus como reserva. Os "companions" de Paper (1.21.1, Simple Voice Chat 2.6.20) e Velocity (4.0.0) ficam dentro do próprio projeto, na pasta `platform/`.
 
 ## Sobre a versão que você usa
 

@@ -48,7 +48,7 @@ A revisão local partiu de `3d85de6` e consultou a API do AkashicMixer em `dfd52
 ### Repetir os testes
 
 - Compile com o wrapper e prepare o classpath Forge conforme [Build e QA](BUILD_AND_QA.md).
-- Execute `tools/qa/OpenAlHotplugSmoke.java` em um processo Java 8 isolado com os nativos LWJGL 2 e `ALSOFT_DRIVERS=null`. O teste cria e destrói contextos reais com saída virtual. Verifica início sem dispositivo, seis trocas, preservação de outra fonte e rejeição de áudio antigo.
+- Execute `tools/qa/OpenAlHotplugSmoke.java` com `tools/qa/run_mic_recovery_qa.py <rótulo> --all-smokes`, que usa o LWJGL 3 do modpack e `ALSOFT_DRIVERS=null`. O teste cria e destrói contextos reais com saída virtual. Verifica início sem dispositivo, seis trocas, preservação de outra fonte e rejeição de áudio antigo.
 - Execute `tools/qa/MixerIntegrationSmoke.java` sem o Mixer. Em outro processo, adicione a API v1 e suas dependências ao classpath e passe o argumento `mixer`. O teste verifica ganho, mute, comunicação de nível e as duas opções de recuperação.
 - Para validar em jogo, use dois clientes com fala contínua. Alterne fone USB, Bluetooth e alto-falantes, inclusive durante o teste de microfone. Repita com e sem o Mixer, com música tocando e com o canal silenciado. Confira se os sons do jogo continuam, se a voz retorna sem tocar falas antigas e se o microfone permanece mudo quando solicitado.
 

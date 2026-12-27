@@ -23,7 +23,7 @@ with zipfile.ZipFile(jar) as zf:
             raise SystemExit("invalid class header: " + name)
         major = struct.unpack(">H", data[6:8])[0]
         majors[major] += 1
-        if name.startswith("dev/akashic/voicechat/"):
+        if name.startswith("dev/akashic/voicechat/") and "/shadow/" not in name:
             project_majors[major] += 1
 
 print("jar=", jar)
@@ -31,7 +31,7 @@ print("allClassMajors=", dict(sorted(majors.items())))
 print("akashicClassMajors=", dict(sorted(project_majors.items())))
 print("concentusClassesPresent=", codec_present)
 print("concentusLicensePresent=", license_present)
-if set(project_majors) != {52}:
-    raise SystemExit("Akashic classes are not exclusively Java 8 bytecode")
+if set(project_majors) != {65}:
+    raise SystemExit("Akashic classes are not exclusively Java 21 bytecode")
 if not codec_present or not license_present:
     raise SystemExit("shaded codec or its license is missing")

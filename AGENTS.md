@@ -5,7 +5,8 @@ Read README.md, docs/AUDIT.md, docs/ROADMAP.md and docs/CONTINUITY.md before wor
 The newest verified source/runtime evidence outranks an older summary or artifact.
 
 ## Runtime and product contracts
-- Legacy client/common: Minecraft 1.7.10, Forge 10.13.4.1614, Java 8 source/bytecode.
+- Forge client/common: Minecraft 1.7.10, Forge 10.13.4.1614, Java 21 source and bytecode (class major 65, never newer).
+- Client runtime: TEOF 7.9 (Java 21, lwjgl3ify 3.1.2, LWJGL 3.4.3). The source is written against LWJGL 2; lwjgl3ify rewrites it.
 - Crucible target: Java 21; Paper bridge: Java 21; current Velocity gateway: Java 25.
 - UniMixins, GTNHLib, Hodgepodge and Angelica are compatibility targets, not mandatory dependencies.
 - Preserve native Forbidden voice and bidirectional Akashic/SVC interoperability.
