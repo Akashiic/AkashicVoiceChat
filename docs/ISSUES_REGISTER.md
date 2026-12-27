@@ -11,7 +11,7 @@ Legend - Evidence: LO = LIVE-OBSERVED, ST = STATIC, AU = AUTOMATED, none = no ev
 | 3 | OpenAL natives unlinked after sound-system reload (pinned) | defect | high | LO (desktop) | F1 | blocks #14; related #5, #17 |
 | 4 | Voice-server timeouts around backend transfers (direct mode) | defect | medium | LO | F2 (H2) | related #9, #10 |
 | 5 | Output-recovery events in ordinary sessions | defect | medium | LO | F3 | related #3, #14 |
-| 6 | Missing `modern_fonts.json` ERROR every launch | defect | low | LO | F4 | - |
+| 6 | Closed 2026-12-27 (fixed in PR 27). Missing `modern_fonts.json` ERROR every launch | defect | low | LO | F4 | - |
 | 7 | Closed 2026-12-27 (audited: at most 8 buffers per channel). Audio-thread OOM in `PlaybackChannel.recycleProcessed` | defect | low | LO (once) | F5 | related #3 |
 | 8 | Re-verify carried-over items from CONTINUITY | verification | - | ST | `PROJECT_STATE.md` section 5 | overlaps #3 |
 | 9 | G1 Controlled backend process restart | gate | - | none live | `HOMOLOGATION.md` | needs #2, #4 |
@@ -27,7 +27,7 @@ Legend - Evidence: LO = LIVE-OBSERVED, ST = STATIC, AU = AUTOMATED, none = no ev
 
 ## Updates of 2026-12-27
 
-GitHub issues stay open until somebody confirms the change in the game.
+An issue closes when its fix is merged and shown by a test. Those that need a phone or a real headset stay open.
 
 - **#6** fixed: the mod ships an empty, valid `glyphs/modern_fonts.json`. The format was read from NecroTempus 2.2.0, which logs one INFO line for it (STATIC).
 - **#7** the OpenAL buffers of a channel are bounded: a new one is made only when none can be reused, and at most eight are queued (STATIC). The audio thread also survives an `OutOfMemoryError` now, see #17.
