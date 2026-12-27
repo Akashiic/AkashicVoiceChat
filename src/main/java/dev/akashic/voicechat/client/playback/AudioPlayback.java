@@ -445,8 +445,7 @@ public final class AudioPlayback {
                 complete = false;
                 if (!placementFailureLogged) {
                     placementFailureLogged = true;
-                    AkashicVoiceChat.LOG
-                        .warn("Voice position update failed; retrying on a later audio cycle", failure);
+                    AkashicVoiceChat.LOG.warn("Voice position update failed; retrying on a later audio cycle", failure);
                 }
             }
         }

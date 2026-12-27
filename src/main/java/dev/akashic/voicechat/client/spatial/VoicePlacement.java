@@ -50,8 +50,8 @@ public final class VoicePlacement {
     }
 
     /** Returns false while there is not enough information to place the voice. */
-    public boolean update(UUID speaker, SpatialScene scene, DistanceCurve curve, double reference,
-        double limit, long nowNanos) {
+    public boolean update(UUID speaker, SpatialScene scene, DistanceCurve curve, double reference, double limit,
+        long nowNanos) {
         if (scene == null || network == null || !network.finite()) return false;
         double elapsed = started ? Math.max(0.0, (nowNanos - lastNanos) / 1.0e9) : 0.0;
         lastNanos = nowNanos;
