@@ -42,6 +42,10 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
             throw new AudioCaptureException("OpenAL is not initialized or unavailable");
         }
         String deviceName = deviceName(deviceId);
+        // Listing is cheap. A failing open is not, and the game waits on this lock.
+        if (deviceName.isEmpty() && noCaptureDevice()) {
+            throw new AudioCaptureException("OpenAL lists no capture device");
+        }
         ALCdevice device = null;
         try {
             device = ALC11.alcCaptureOpenDevice(
@@ -68,6 +72,13 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
             rethrowFatal(t);
             safeClose(device);
             throw new AudioCaptureException("OpenAL capture unavailable", t);
+        }
+    }
+
+    @Override
+    public boolean isReady() {
+        synchronized (OpenAlAccess.LOCK) {
+            return !OpenAlAccess.paused() && OpenAlAccess.context() != null;
         }
     }
 
@@ -99,6 +110,20 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
             throw new AudioCaptureException("Selected microphone does not belong to the OpenAL backend: " + deviceId);
         }
         return deviceId.substring(ID_PREFIX.length());
+    }
+
+    /** True only when OpenAL answers that the list is empty. Any doubt leaves the decision to the real open. */
+    private static boolean noCaptureDevice() {
+        try {
+            ALC10.alcGetError(null);
+            String devices = ALC10.alcGetString(null, ALC11.ALC_CAPTURE_DEVICE_SPECIFIER);
+            // LWJGL 2 answers null for an empty list, and so does a missing extension, which also sets an error.
+            if (ALC10.alcGetError(null) != ALC10.ALC_NO_ERROR) return false;
+            return devices == null || devices.isEmpty();
+        } catch (Throwable failure) {
+            rethrowFatal(failure);
+            return false;
+        }
     }
 
     private static String defaultDeviceName() {

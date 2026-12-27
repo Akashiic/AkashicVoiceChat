@@ -15,6 +15,9 @@ import dev.akashic.voicechat.common.codec.AudioFormatSpec;
 /** Test-only capture meter using the same capture backend SPI as live voice. */
 public final class MicLevelMonitor {
 
+    private static final long STALL_NANOS = 5_000_000_000L;
+    private static final long REOPEN_MILLIS = 1_000L;
+
     private final String deviceId;
     private final boolean loopback;
 
@@ -24,6 +27,8 @@ public final class MicLevelMonitor {
     private volatile boolean running;
     private volatile double latestRms;
     private volatile String error;
+    private volatile String deviceName;
+    private volatile long lastSampleNanos;
 
     public MicLevelMonitor(String deviceId) {
         this(deviceId, false);
@@ -34,33 +39,87 @@ public final class MicLevelMonitor {
         this.loopback = loopback;
     }
 
+    /** Returns at once. Opening a device can take long and callers draw the game. */
     public synchronized void start() {
         if (running) return;
         error = null;
+        deviceName = null;
+        running = true;
+        AudioCaptureBackends.forgetFailures(deviceId);
+        run(this::openAndMonitor);
+    }
+
+    private void run(Runnable work) {
+        thread = new Thread(work, "AkashicVoiceChat-MicTest");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /** Closing a device that sent nothing makes the automatic search try the others first, as live voice does. */
+    private synchronized void reopen(AudioCaptureDevice dead) {
+        if (!running || capture != dead) return;
+        capture = null;
+        deviceName = null;
+        latestRms = 0.0;
+        closeLoopback();
+        run(() -> {
+            closeQuietly(dead);
+            try {
+                Thread.sleep(REOPEN_MILLIS);
+            } catch (InterruptedException stopped) {
+                return;
+            }
+            openAndMonitor();
+        });
+    }
+
+    private void openAndMonitor() {
+        AudioCaptureDevice opened;
         try {
-            capture = AudioCaptureBackends.get()
+            opened = AudioCaptureBackends.get()
                 .open(deviceId);
-            if (loopback) openLoopback();
-            running = true;
-            AudioCaptureDevice session = capture;
-            thread = new Thread(() -> monitor(session), "AkashicVoiceChat-MicTest");
-            thread.setDaemon(true);
-            thread.start();
         } catch (AudioCaptureException e) {
-            error = e.getMessage();
-            closeCapture();
+            fail(e.getMessage());
             AkashicVoiceChat.LOG.debug("Mic level monitor capture unavailable: {}", e.getMessage());
+            return;
         } catch (Throwable t) {
             rethrowFatal(t);
-            error = t.getMessage() != null ? t.getMessage()
-                : t.getClass()
-                    .getSimpleName();
-            closeCapture();
+            fail(
+                t.getMessage() != null ? t.getMessage()
+                    : t.getClass()
+                        .getSimpleName());
             AkashicVoiceChat.LOG.warn("Mic level monitor failed", t);
+            return;
+        }
+        // Opened before the monitor is taken, because the game thread needs it to close the screen.
+        SourceDataLine output = loopback ? openLoopback() : null;
+        boolean current;
+        synchronized (this) {
+            current = running && thread == Thread.currentThread();
+            if (current) {
+                lastSampleNanos = System.nanoTime();
+                capture = opened;
+                deviceName = opened.description();
+                outLine = output;
+            }
+        }
+        if (current) {
+            monitor(opened);
+        } else {
+            closeQuietly(opened);
+            closeLine(output);
         }
     }
 
-    private void openLoopback() {
+    private synchronized void fail(String message) {
+        if (thread != Thread.currentThread()) return;
+        error = message;
+        running = false;
+        thread = null;
+    }
+
+    private static SourceDataLine openLoopback() {
+        SourceDataLine line = null;
         try {
             AudioFormat format = new AudioFormat(
                 AudioFormatSpec.SAMPLE_RATE,
@@ -69,13 +128,15 @@ public final class MicLevelMonitor {
                 true,
                 false);
             DataLine.Info outInfo = new DataLine.Info(SourceDataLine.class, format);
-            outLine = (SourceDataLine) AudioSystem.getLine(outInfo);
-            outLine.open(format, AudioFormatSpec.FRAME_BYTES_PCM_S16 * 8);
-            outLine.start();
+            line = (SourceDataLine) AudioSystem.getLine(outInfo);
+            line.open(format, AudioFormatSpec.FRAME_BYTES_PCM_S16 * 8);
+            line.start();
+            return line;
         } catch (Throwable t) {
             rethrowFatal(t);
             AkashicVoiceChat.LOG.debug("Mic test loopback unavailable: {}", t.getMessage());
-            closeLoopback();
+            closeLine(line);
+            return null;
         }
     }
 
@@ -86,9 +147,13 @@ public final class MicLevelMonitor {
         closeCapture();
         closeLoopback();
         latestRms = 0.0;
+        deviceName = null;
     }
 
+    /** Screens ask for this while they draw, so it also notices a device that went quiet at the driver level. */
     public double latestRms() {
+        AudioCaptureDevice current = capture;
+        if (current != null && System.nanoTime() - lastSampleNanos >= STALL_NANOS) reopen(current);
         return latestRms;
     }
 
@@ -96,9 +161,15 @@ public final class MicLevelMonitor {
         return error;
     }
 
+    /** The device that really opened, or null while none did. */
+    public String deviceName() {
+        return deviceName;
+    }
+
     private void monitor(AudioCaptureDevice session) {
         try {
             loop(session);
+            reopen(session);
         } catch (RuntimeException | LinkageError failure) {
             synchronized (this) {
                 if (capture == session) error = failure.getMessage();
@@ -124,6 +195,7 @@ public final class MicLevelMonitor {
                     continue;
                 }
                 read += n;
+                lastSampleNanos = System.nanoTime();
             }
             if (!running) return;
             decodePcm(pcmBytes, pcm);
@@ -154,9 +226,12 @@ public final class MicLevelMonitor {
     private void closeCapture() {
         AudioCaptureDevice current = capture;
         capture = null;
-        if (current == null) return;
+        if (current != null) closeQuietly(current);
+    }
+
+    private static void closeQuietly(AudioCaptureDevice device) {
         try {
-            current.close();
+            device.close();
         } catch (RuntimeException ignored) {
             // best effort test cleanup
         }
@@ -165,6 +240,10 @@ public final class MicLevelMonitor {
     private void closeLoopback() {
         SourceDataLine output = outLine;
         outLine = null;
+        closeLine(output);
+    }
+
+    private static void closeLine(SourceDataLine output) {
         if (output == null) return;
         try {
             output.stop();

@@ -1,24 +1,18 @@
 package dev.akashic.voicechat.client.gui;
 
-import java.util.List;
-
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 
 import dev.akashic.voicechat.client.audio.MicLevelMonitor;
-import dev.akashic.voicechat.client.audio.capture.AudioCaptureBackends;
-import dev.akashic.voicechat.client.audio.capture.AudioCaptureDeviceInfo;
 import dev.akashic.voicechat.client.gui.widget.IconButton;
 import dev.akashic.voicechat.client.gui.widget.IconRenderer.Icon;
 import dev.akashic.voicechat.client.gui.widget.LevelMeterWidget;
-import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 
 public class GuiSelectMicrophone extends JadeScreen {
 
     private final GuiScreen parent;
-    private List<AudioCaptureDeviceInfo> devices;
-    private int selectedIndex = -1;
+    private MicrophoneChoice choice;
     private MicLevelMonitor monitor;
     private LevelMeterWidget meter;
 
@@ -33,18 +27,7 @@ public class GuiSelectMicrophone extends JadeScreen {
 
     @Override
     public void initGui() {
-        devices = AudioCaptureBackends.listDevices();
-        String saved = AkashicVoiceChatConfig.selectedMicDevice();
-        selectedIndex = -1;
-        for (int i = 0; i < devices.size(); i++) {
-            if (saved != null && saved.equals(
-                devices.get(i)
-                    .id())) {
-                selectedIndex = i;
-                break;
-            }
-        }
-        if (selectedIndex == -1 && !devices.isEmpty()) selectedIndex = 0;
+        if (choice == null) choice = new MicrophoneChoice();
 
         buttonList.clear();
         int cx = width / 2;
@@ -57,33 +40,32 @@ public class GuiSelectMicrophone extends JadeScreen {
     }
 
     private void startMonitor() {
+        stopMonitor();
+        monitor = new MicLevelMonitor(choice.id());
+        monitor.start();
+    }
+
+    private void stopMonitor() {
         if (monitor != null) {
             monitor.stop();
             monitor = null;
         }
-        String deviceId = (selectedIndex >= 0 && selectedIndex < devices.size()) ? devices.get(selectedIndex)
-            .id() : "";
-        monitor = new MicLevelMonitor(deviceId);
-        monitor.start();
     }
 
     @Override
     protected void actionPerformed(GuiButton btn) {
-        if (devices.isEmpty()) {
-            if (btn.id == 2) close();
-            return;
-        }
         switch (btn.id) {
             case 0:
-                selectedIndex = (selectedIndex - 1 + devices.size()) % devices.size();
+                choice.step(-1);
                 startMonitor();
                 break;
             case 1:
-                selectedIndex = (selectedIndex + 1) % devices.size();
+                choice.step(1);
                 startMonitor();
                 break;
             case 2:
-                save();
+                stopMonitor();
+                choice.apply();
                 close();
                 break;
             default:
@@ -91,29 +73,15 @@ public class GuiSelectMicrophone extends JadeScreen {
         }
     }
 
-    private void save() {
-        String deviceId = (selectedIndex >= 0 && selectedIndex < devices.size()) ? devices.get(selectedIndex)
-            .id() : "";
-        AkashicVoiceChatConfig.setSelectedMicDevice(deviceId);
-        AkashicVoiceChatConfig.save();
-        dev.akashic.voicechat.client.VoiceClientHolder.notifyMicChanged();
-    }
-
     private void close() {
-        if (monitor != null) {
-            monitor.stop();
-            monitor = null;
-        }
+        stopMonitor();
         mc.displayGuiScreen(parent);
     }
 
     @Override
     public void onGuiClosed() {
         super.onGuiClosed();
-        if (monitor != null) {
-            monitor.stop();
-            monitor = null;
-        }
+        stopMonitor();
     }
 
     @Override
@@ -131,13 +99,7 @@ public class GuiSelectMicrophone extends JadeScreen {
         sheet(I18n.format("akashicvoicechat.gui.set.selectMic"), Icon.MIC, 332);
         int cx = width / 2;
 
-        String name = I18n.format("akashicvoicechat.gui.wizard.noMics");
-        if (selectedIndex >= 0 && selectedIndex < devices.size()) {
-            AudioCaptureDeviceInfo device = devices.get(selectedIndex);
-            name = device.id()
-                .isEmpty() ? I18n.format("akashicvoicechat.gui.set.speakerUnknown") : device.displayName();
-        }
-        paragraph(name, height / 2 - 36, 0xFFFFFFFF, 3);
+        paragraph(choice.label(), height / 2 - 36, 0xFFFFFFFF, 3);
         drawCenteredString(
             fontRendererObj,
             I18n.format("akashicvoicechat.gui.wizard.testHint"),
@@ -145,15 +107,13 @@ public class GuiSelectMicrophone extends JadeScreen {
             height / 2 + 15,
             0xFFB2CDCB);
 
-        drawCenteredString(
-            fontRendererObj,
-            (selectedIndex + 1) + " / " + devices.size(),
-            cx,
-            height / 2 - 4,
-            0xFF84EFB9);
+        drawCenteredString(fontRendererObj, choice.position(), cx, height / 2 - 4, 0xFF84EFB9);
         if (meter != null && monitor != null) meter.draw(monitor.latestRms());
+        String inUse = monitor != null ? MicrophoneChoice.inUse(monitor) : null;
         if (monitor != null && monitor.error() != null) {
             paragraph(monitor.error(), height / 2 + 58, 0xFFFF8877, 2);
+        } else if (inUse != null) {
+            paragraph(inUse, height / 2 + 58, 0xFFB2CDCB, 2);
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
     }

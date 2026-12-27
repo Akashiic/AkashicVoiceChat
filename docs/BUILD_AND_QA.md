@@ -27,12 +27,12 @@ The mod produces **Java 8 bytecode (class major 52)**. The Gateway needs Java 25
 
 ## 3. QA assets in this repository
 
-`tools/qa/` holds 61 files — Java 8 smoke, fuzz, soak and probe programs plus Python runners:
+`tools/qa/` holds 73 files — Java 8 smoke, fuzz, soak and probe programs plus Python runners:
 
 | Runner / helper | Purpose |
 |---|---|
 | `run_platform_qa.py` | Platform regression matrix (suites/tests across `platform/`) |
-| `run_mic_recovery_qa.py` | Capture-restart and sequence-recovery scenarios (MIC-RECOVERY-01) |
+| `run_mic_recovery_qa.py` | Capture-restart and sequence-recovery scenarios (MIC-RECOVERY-01), plus the automatic microphone search (`MicAutoDetectSmoke`, `MicSupervisionSmoke`) |
 | `inspect_jar.py`, `DistributionJarSmoke.py` | JAR content, class-major, native and JNI inspection |
 | `source_fingerprint.py` | Source-tree fingerprint used by origin/replay gates |
 | `*Smoke.java` | Handshake, crypto, replay, epoch, MTU, jitter, decoder capacity, speaker panel, EFX, output health, legacy Agent, touch PTT, wire fuzz, and more |

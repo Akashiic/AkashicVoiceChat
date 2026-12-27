@@ -58,7 +58,8 @@ def main():
     command = [str(wrapper), '-p', str(root if args.legacy else root / 'platform'), '--console=plain',
                '--no-daemon', '--max-workers=2', '--offline']
     if args.format_mic:
-        command += ['spotlessApply', '-PspotlessFiles=.*MicCapture[.]java,.*MicCaptureSession[.]java,.*VoiceClient[.]java']
+        command += ['spotlessApply', '-PspotlessFiles=.*MicCapture[.]java,.*MicCaptureSession[.]java,.*VoiceClient[.]java,'
+                    '.*MicRetryPolicy[.]java,.*MicrophoneNames[.]java,.*AutoCaptureBackend[.]java']
     elif args.tests:
         command += [':gateway-velocity:test', '--tests', args.tests, '--rerun-tasks']
     else:
@@ -80,7 +81,8 @@ def main():
                 if after.get(name) != state['source_sha256'].get(name))
             state['changed_inputs'] = changed
             allowed = {'src/main/java/dev/akashic/voicechat/client/' + suffix
-                for suffix in ('MicCapture.java', 'VoiceClient.java', 'audio/capture/MicCaptureSession.java')}
+                for suffix in ('MicCapture.java', 'VoiceClient.java', 'audio/capture/MicCaptureSession.java',
+                    'MicRetryPolicy.java', 'audio/capture/MicrophoneNames.java', 'audio/capture/AutoCaptureBackend.java')}
             if changed and not (args.format_mic and set(changed) <= allowed):
                 state.update(state='STALE', exit_code=3)
             state['source_after_sha256'] = after

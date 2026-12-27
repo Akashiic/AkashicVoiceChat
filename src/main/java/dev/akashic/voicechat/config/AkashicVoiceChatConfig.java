@@ -122,7 +122,7 @@ public final class AkashicVoiceChatConfig {
             "captureBackend",
             "client",
             DEFAULT_CAPTURE_BACKEND,
-            "Microphone capture: auto (JavaSound then OpenAL fallback) | javasound | openal.",
+            "Microphone capture: auto (JavaSound devices and the OpenAL default) | javasound | openal.",
             new String[] { "auto", "javasound", "openal" });
         debugSelfEcho = cfg.getBoolean(
             "debugSelfEcho",
@@ -193,7 +193,7 @@ public final class AkashicVoiceChatConfig {
             "selectedMicMixer",
             "client",
             DEFAULT_SELECTED_MIC_MIXER,
-            "Capture device ID. Empty = automatic system default; legacy JavaSound mixer names are migrated.");
+            "Capture device ID. Empty = automatic: the system default, then any other working microphone. A selected device that is not connected also falls back to automatic until it returns. Keep it empty in modpacks.");
         if (!selectedMicMixer.isEmpty() && !selectedMicMixer.startsWith("javasound:")
             && !selectedMicMixer.startsWith("openal:")) {
             selectedMicMixer = "javasound:" + selectedMicMixer;
