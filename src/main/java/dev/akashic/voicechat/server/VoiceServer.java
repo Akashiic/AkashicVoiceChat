@@ -30,6 +30,7 @@ import dev.akashic.voicechat.common.crypto.SessionCrypto;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 import dev.akashic.voicechat.server.groups.GroupRegistry;
 import dev.akashic.voicechat.server.groups.GroupRegistryHolder;
+import dev.akashic.voicechat.server.moderation.VoiceMutes;
 
 public final class VoiceServer {
 
@@ -505,6 +506,7 @@ public final class VoiceServer {
 
     private void handleMicFrame(AkashicVoiceChatMicFramePacket pkt, VoiceConnection senderConnection) {
         UUID senderId = senderConnection.playerId;
+        if (VoiceMutes.isSilenced(senderId)) return;
         PlayerStateRegistry.PlayerState senderState = PlayerStateRegistry.get(senderId);
         if (senderState == null) return;
         float sx = (float) senderState.x;

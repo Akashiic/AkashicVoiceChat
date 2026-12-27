@@ -41,8 +41,7 @@ public class AkashicVoiceChatPacketInviteToGroup implements IMessage {
         @Override
         public IMessage onMessage(AkashicVoiceChatPacketInviteToGroup msg, MessageContext ctx) {
             EntityPlayerMP inviter = ctx.getServerHandler().playerEntity;
-            GroupRegistryHolder.get()
-                .invite(inviter, msg.groupId, msg.targetId);
+            GroupRegistryHolder.submit(inviter, groups -> groups.invite(inviter, msg.groupId, msg.targetId));
             return null;
         }
     }

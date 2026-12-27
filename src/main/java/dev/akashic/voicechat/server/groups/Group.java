@@ -21,6 +21,14 @@ public final class Group {
         this.ownerId = ownerId;
     }
 
+    /** Takes a member out. The group of an owner who leaves passes to the member who joined first after them. */
+    boolean remove(UUID member) {
+        if (!members.remove(member)) return false;
+        if (member.equals(ownerId) && !members.isEmpty()) ownerId = members.iterator()
+            .next();
+        return true;
+    }
+
     public NBTTagCompound writeNbt() {
         NBTTagCompound c = new NBTTagCompound();
         c.setLong("idH", id.getMostSignificantBits());
@@ -41,7 +49,8 @@ public final class Group {
 
     public static Group readNbt(NBTTagCompound c) {
         UUID id = new UUID(c.getLong("idH"), c.getLong("idL"));
-        String name = c.getString("name");
+        // Older versions saved whatever length the client sent.
+        String name = GroupNames.clean(c.getString("name"), "");
         UUID ownerId = new UUID(c.getLong("ownH"), c.getLong("ownL"));
         Group g = new Group(id, name, ownerId);
         NBTTagList list = c.getTagList("members", 10);

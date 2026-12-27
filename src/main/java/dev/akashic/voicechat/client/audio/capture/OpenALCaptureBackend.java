@@ -15,6 +15,7 @@ import org.lwjgl.openal.ALC11;
 import org.lwjgl.openal.ALCcontext;
 import org.lwjgl.openal.ALCdevice;
 
+import dev.akashic.voicechat.client.AndroidRuntime;
 import dev.akashic.voicechat.client.audio.OpenAlAccess;
 import dev.akashic.voicechat.common.codec.AudioFormatSpec;
 
@@ -43,7 +44,8 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
         }
         String deviceName = deviceName(deviceId);
         // Listing is cheap. A failing open is not, and the game waits on this lock.
-        if (deviceName.isEmpty() && noCaptureDevice()) {
+        // The list of an Android launcher proves nothing, and there is no other way to its microphone.
+        if (deviceName.isEmpty() && !AndroidRuntime.isPresent() && noCaptureDevice()) {
             throw new AudioCaptureException("OpenAL lists no capture device");
         }
         ALCdevice device = null;

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import dev.akashic.voicechat.client.AndroidRuntime;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 
 public final class AudioCaptureBackends {
@@ -15,7 +16,12 @@ public final class AudioCaptureBackends {
     public static AudioCaptureBackend get() {
         AudioCaptureBackend replacement = override;
         if (replacement != null) return replacement;
-        String configured = AkashicVoiceChatConfig.captureBackend();
+        return select(AkashicVoiceChatConfig.captureBackend(), AndroidRuntime.isPresent());
+    }
+
+    static AudioCaptureBackend select(String configured, boolean android) {
+        // A modpack made on a computer can carry a choice that cannot work on a phone.
+        if (android) return AutoCaptureBackend.INSTANCE;
         if ("javasound".equals(configured)) return AutoCaptureBackend.JAVA_SOUND_ONLY;
         if ("openal".equals(configured)) return OpenALCaptureBackend.INSTANCE;
         return AutoCaptureBackend.INSTANCE;
