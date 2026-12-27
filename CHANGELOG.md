@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 ## [Unreleased]
 
 ### Fixed
+- Voices no longer echo under trees, on porches, in houses or in tunnels. The old test called almost any covered place a cave. Reverb now needs a space that is closed, large and reverberant for a full second. Evidence: AUTOMATED; not heard in game yet. See [environmental acoustics](docs/ENVIRONMENTAL_ACOUSTICS.md).
+- Reverb no longer drowns distant voices. It now fades with the voice, and its level is limited by speech clarity.
 - A client without a working microphone tried to open one every three seconds for the whole session. Each OpenAL attempt held Minecraft's sound lock, so a slow driver could freeze the game again and again. The search now waits 3 to 60 seconds between attempts, and a failed OpenAL attempt pauses OpenAL for 2 to 10 minutes. Evidence: AUTOMATED with scripted devices; the reported computer has not tested this build.
 - Opening a microphone no longer blocks the threads that draw the game or move voice. A device that opens but sends nothing for five seconds is replaced.
 - The microphone screens no longer erase a saved microphone that is unplugged or has a new USB port number.
@@ -18,6 +20,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 
 ### Added
 - GitHub Actions builds the mod and the platform modules and runs every QA program on each pull request.
+- Walls soften the voices behind them (`voiceOcclusion`), with a cap that keeps speech understandable. Speakers under water sound muffled too.
+- An Ambience button in the voice settings: off, subtle, natural or cinematic (`acousticIntensity`). `environmentalAcoustics=false` still turns everything off.
 - Repository consolidation (2026-10-04): upstream ProxyChat history completed, uncommitted active tree snapshotted (`ee8920f`), RC7 source imported (`26023d4`), evidence archive (`docs/evidence/`), operator tooling (`tools/homologation/rc7-v3.8/`), project documentation, issue register.
 - [`docs/FIELD_EVIDENCE_2026-10.md`](docs/FIELD_EVIDENCE_2026-10.md): first analysis of real client logs.
 

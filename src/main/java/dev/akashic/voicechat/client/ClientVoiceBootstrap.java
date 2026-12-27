@@ -19,9 +19,9 @@ import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import dev.akashic.voicechat.AkashicVoiceChat;
-import dev.akashic.voicechat.client.acoustics.AcousticEnvironmentSampler;
-import dev.akashic.voicechat.client.acoustics.AcousticProfile;
-import dev.akashic.voicechat.client.acoustics.AcousticProfileTracker;
+import dev.akashic.voicechat.client.acoustics.AcousticEngine;
+import dev.akashic.voicechat.client.acoustics.AcousticScene;
+import dev.akashic.voicechat.client.acoustics.MinecraftVoxels;
 import dev.akashic.voicechat.client.audio.OpenAlAccess;
 import dev.akashic.voicechat.client.audio.capture.OpenALCaptureBackend;
 import dev.akashic.voicechat.client.groups.ClientGroupCache;
@@ -47,8 +47,8 @@ public final class ClientVoiceBootstrap {
     private volatile boolean wizardShown = false;
     private volatile long lastBootstrapRequestNanos;
     private volatile long unauthenticatedSinceNanos;
-    private int acousticSampleTicks = 4;
-    private final AcousticProfileTracker acousticTracker = new AcousticProfileTracker();
+    private final AcousticEngine acoustics = new AcousticEngine();
+    private final MinecraftVoxels voxels = new MinecraftVoxels();
     private static volatile boolean rebootstrapRequested;
 
     private ClientVoiceBootstrap() {}
@@ -143,8 +143,7 @@ public final class ClientVoiceBootstrap {
             rebootstrapRequested = false;
             lastBootstrapRequestNanos = 0L;
             unauthenticatedSinceNanos = 0L;
-            acousticSampleTicks = 4;
-            acousticTracker.reset();
+            acoustics.reset();
             return;
         }
 
@@ -158,8 +157,7 @@ public final class ClientVoiceBootstrap {
             VoiceClientHolder.stop();
             lastBootstrapRequestNanos = 0L;
             unauthenticatedSinceNanos = 0L;
-            acousticSampleTicks = 4;
-            acousticTracker.reset();
+            acoustics.reset();
             AkashicVoiceChat.LOG.info("Voice route changed; requesting a fresh bootstrap");
         }
 
@@ -290,12 +288,17 @@ public final class ClientVoiceBootstrap {
         boolean spatial = "normal".equals(AkashicVoiceChatConfig.audio3dMode());
         p.setSpatial(spatial);
         if (!spatial || !AkashicVoiceChatConfig.environmentalAcoustics()) {
-            acousticTracker.reset();
-            p.setAcousticProfile(AcousticProfile.OUTDOOR);
-            acousticSampleTicks = 4;
-        } else if (++acousticSampleTicks >= 5) {
-            acousticSampleTicks = 0;
-            p.setAcousticProfile(acousticTracker.update(AcousticEnvironmentSampler.sample(player)));
+            acoustics.reset();
+            p.setAcousticScene(AcousticScene.CLEAN);
+        } else {
+            p.setAcousticScene(
+                acoustics.tick(
+                    voxels.in(player.worldObj),
+                    player.posX,
+                    player.posY + player.getEyeHeight(),
+                    player.posZ,
+                    p.heardVoices(),
+                    AkashicVoiceChatConfig.acousticSettings()));
         }
         float pitchRad = (float) Math.toRadians(player.rotationPitch);
         float yawRad = (float) Math.toRadians(player.rotationYaw);

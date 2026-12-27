@@ -64,7 +64,7 @@ Status words follow `docs/ROADMAP_STATUS_20260917.md`: DONE (implemented and gat
 | In-band Opus FEC | DEFERRED-VNEXT | not claimed |
 | AGC / limiter | CONDITIONAL | intentionally absent until acoustic measurements exist |
 | Speaker panel, quality presets, live bitrate, touch PTT | DONE | AUTOMATED (touch needs real device) |
-| Premium acoustics (EFX OUTDOOR/ROOM/CAVE/UNDERWATER) | DONE (automated) | AUTOMATED; **field logs show EFX probe failures after sound reload** (issue register #3) |
+| Environmental acoustics ([measured room reverb, water, walls](ENVIRONMENTAL_ACOUSTICS.md); replaces the RC7 OUTDOOR/ROOM/CAVE/UNDERWATER presets) | DONE (automated) | AUTOMATED; not heard in game yet. **Field logs show EFX probe failures after sound reload** (issue register #3) |
 | Talking nametag suffix, raw PTT path | DONE (automated) | AUTOMATED |
 | Output hot-plug recovery (ALC disconnect, sound-system reload) | DONE (automated) | AUTOMATED; **field logs show OpenAL natives unlinked during recovery** |
 | Gateway, Paper/SVC bridge, raw Opus fast path, whisper/distance metadata | QUALIFIED | AUTOMATED (loopback soak up to 302,400 MIC frames) |

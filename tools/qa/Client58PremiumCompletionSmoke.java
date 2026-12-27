@@ -1,9 +1,6 @@
 package dev.akashic.voicechat.client.playback;
 
 import dev.akashic.voicechat.client.MicGate;
-import dev.akashic.voicechat.client.acoustics.AcousticProfile;
-import dev.akashic.voicechat.client.acoustics.AcousticProfileTracker;
-import dev.akashic.voicechat.client.acoustics.AcousticRoutingPolicy;
 
 public final class Client58PremiumCompletionSmoke {
 
@@ -12,8 +9,6 @@ public final class Client58PremiumCompletionSmoke {
     public static void main(String[] args) {
         sharedRecoveryLifecycle();
         failedReloadBackoff();
-        acousticHysteresis();
-        acousticRoutingIsolation();
         outputHealthDecisionPolicy();
         sharedReloadRequiresQuiesce();
         physicalPttImmediate();
@@ -51,30 +46,6 @@ public final class Client58PremiumCompletionSmoke {
         check(c.shouldProbeContext(due) && c.retrySharedIfDue(due), "lost retry on clock wrap");
         check(c.claimSharedReload() && !c.claimSharedReload(), "duplicate reload");
         c.complete();
-        passed++;
-    }
-
-    private static void acousticHysteresis() {
-        AcousticProfileTracker tracker = new AcousticProfileTracker();
-        check(tracker.update(AcousticProfile.ROOM) == AcousticProfile.OUTDOOR, "room switched too early");
-        check(tracker.update(AcousticProfile.ROOM) == AcousticProfile.ROOM, "room not confirmed");
-        check(tracker.update(AcousticProfile.CAVE) == AcousticProfile.ROOM, "cave switched too early");
-        check(tracker.update(AcousticProfile.CAVE) == AcousticProfile.CAVE, "cave not confirmed");
-        check(tracker.update(AcousticProfile.UNDERWATER) == AcousticProfile.UNDERWATER,
-            "underwater must switch immediately");
-        tracker.reset();
-        check(tracker.current() == AcousticProfile.OUTDOOR, "tracker reset");
-        passed++;
-    }
-    private static void acousticRoutingIsolation() {
-        check(AcousticRoutingPolicy.effectsEnabled(true, true, AcousticProfile.CAVE, true),
-            "cave proximity missing effects");
-        check(!AcousticRoutingPolicy.effectsEnabled(true, false, AcousticProfile.CAVE, true),
-            "group/radio inherited environmental effects");
-        check(!AcousticRoutingPolicy.effectsEnabled(true, true, AcousticProfile.OUTDOOR, true),
-            "outdoor proximity retained EFX route");
-        check(!AcousticRoutingPolicy.effectsEnabled(false, true, AcousticProfile.CAVE, true),
-            "flat global mode retained environmental effects");
         passed++;
     }
 

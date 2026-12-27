@@ -50,11 +50,13 @@ public final class Client58SourceContractSmoke {
         require(effects, "EFX10.AL_FILTER_LOWPASS");
         String playback = read("src/main/java/dev/akashic/voicechat/client/playback/AudioPlayback.java");
         String channel = read("src/main/java/dev/akashic/voicechat/client/playback/PlaybackChannel.java");
-        require(playback, "AcousticRoutingPolicy.effectsEnabled");
-        require(channel, "EFX10.AL_EFFECTSLOT_NULL");
-        require(channel, "EFX10.AL_FILTER_NULL");
-        require(bootstrap, "AcousticEnvironmentSampler.sample(player)");
-        require(bootstrap, "acousticTracker.update");
+        require(effects, "EFX10.AL_EFFECTSLOT_AUXILIARY_SEND_AUTO, AL10.AL_FALSE");
+        require(effects, "EFX10.AL_AUXILIARY_SEND_FILTER_GAIN_AUTO, AL10.AL_FALSE");
+        require(effects, "EFX10.AL_EFFECTSLOT_NULL");
+        require(effects, "EFX10.AL_FILTER_NULL");
+        require(playback, "positional ? scene.path(sender) : null");
+        require(channel, "VoiceEnvironmentEffects.unroute(sourceId)");
+        require(bootstrap, "acoustics.tick(");
         passed++;
     }
 

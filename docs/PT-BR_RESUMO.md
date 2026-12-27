@@ -4,6 +4,8 @@ Segure **X** para falar. O menu Jade abre com **O** por padrão. Em **Configura�
 
 **Java 21 (27/12/2026):** o mod agora é compilado para Java 21, o mesmo que o TEOF 7.9 exige. Ele não abre mais em Java 8. Configurações, protocolo e canal de rede não mudaram, então cliente e servidor podem ser atualizados em momentos diferentes.
 
+Em **Configurações → Ambiente**, escolha **Desligado**, **Sutil**, **Natural** (padrão) ou **Cinema**. O eco só aparece em lugares fechados e grandes, como cavernas e salões. Árvores, varandas, casas e túneis ficam sem eco. Paredes e água abafam a voz de leve; para tirar só o efeito das paredes, use `voiceOcclusion=false`. Falta ouvir isso dentro do jogo. Detalhes em [`ENVIRONMENTAL_ACOUSTICS.md`](ENVIRONMENTAL_ACOUSTICS.md).
+
 Para atualizar uma instalação existente, consulte o [guia de migração](MIGRATION.md). O histórico abaixo se refere ao RC7.
 
 **Data:** 2026-10-04 · **Estado:** release candidate **RC7**, sem versão estável, sem deploy de produção aprovado.

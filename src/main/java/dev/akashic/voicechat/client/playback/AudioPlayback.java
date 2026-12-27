@@ -1,11 +1,14 @@
 package dev.akashic.voicechat.client.playback;
 
 import java.nio.FloatBuffer;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -15,8 +18,9 @@ import org.lwjgl.openal.ALCcontext;
 
 import dev.akashic.voicechat.AkashicVoiceChat;
 import dev.akashic.voicechat.client.MicGate;
-import dev.akashic.voicechat.client.acoustics.AcousticProfile;
-import dev.akashic.voicechat.client.acoustics.AcousticRoutingPolicy;
+import dev.akashic.voicechat.client.acoustics.AcousticScene;
+import dev.akashic.voicechat.client.acoustics.HeardVoice;
+import dev.akashic.voicechat.client.acoustics.VoicePath;
 import dev.akashic.voicechat.client.audio.OpenAlAccess;
 import dev.akashic.voicechat.common.StreamEpochTracker;
 
@@ -35,7 +39,8 @@ public final class AudioPlayback {
             if (value != 1f) throw new IllegalStateException("Channel lacks voice gain support");
         }
 
-        default void setEnvironmentEffects(int auxiliarySlot, int directFilter) {}
+        /** A null path means the voice has no place in the world (group, radio) and stays untouched. */
+        default void setAcoustics(VoiceEnvironmentEffects effects, VoicePath path) {}
 
         void enqueue(short[] pcm);
 
@@ -91,8 +96,15 @@ public final class AudioPlayback {
     private volatile float referenceDistance = 4f;
     private volatile float listenerGain = 1f;
     private volatile boolean spatial = true;
-    private volatile AcousticProfile acousticProfile = AcousticProfile.OUTDOOR;
-    private AcousticProfile appliedAcousticProfile = AcousticProfile.OUTDOOR;
+    private static final long HEARD_WINDOW_NANOS = 1_000_000_000L;
+    /** Voice positions arrive at the speaker's feet. */
+    private static final double MOUTH_HEIGHT = 1.55;
+
+    private record HeardAt(HeardVoice voice, long nanos) {}
+
+    private final Map<UUID, HeardAt> heardVoices = new ConcurrentHashMap<>();
+    private volatile AcousticScene acousticScene = AcousticScene.CLEAN;
+    private AcousticScene appliedAcousticScene = AcousticScene.CLEAN;
     private VoiceEnvironmentEffects environmentEffects;
     private OpenAlOutputHealth outputHealth;
     private long nextOutputHealthPollNanos;
@@ -183,8 +195,21 @@ public final class AudioPlayback {
         this.spatial = spatial;
     }
 
-    public void setAcousticProfile(AcousticProfile profile) {
-        if (profile != null) this.acousticProfile = profile;
+    public void setAcousticScene(AcousticScene scene) {
+        this.acousticScene = java.util.Objects.requireNonNull(scene, "scene");
+    }
+
+    /** Positional voices that played within the last second. */
+    public List<HeardVoice> heardVoices() {
+        long now = System.nanoTime();
+        List<HeardVoice> recent = new ArrayList<>();
+        heardVoices.values()
+            .removeIf(heard -> {
+                if (now - heard.nanos > HEARD_WINDOW_NANOS) return true;
+                recent.add(heard.voice);
+                return false;
+            });
+        return recent;
     }
 
     /** Client tick consumes only an aggregate amplitude. No PCM or speaker identity leaves voice. */
@@ -407,25 +432,21 @@ public final class AudioPlayback {
             }
         }
 
-        AcousticProfile requestedProfile = acousticProfile;
+        AcousticScene requestedScene = acousticScene;
         boolean requestedSpatial = spatial;
-        boolean profileChanged = requestedProfile != appliedAcousticProfile;
-        boolean spatialChanged = requestedSpatial != appliedSpatial;
-        boolean profileReady = !profileChanged || environmentEffects == null
-            || !environmentEffects.supported()
-            || environmentEffects.ensureApplied(requestedProfile);
-        AcousticProfile routeProfile = profileReady ? requestedProfile : appliedAcousticProfile;
-        if (spatialChanged || profileChanged || spatialFailureLogged) {
+        boolean sceneChanged = requestedScene != appliedAcousticScene;
+        if (requestedSpatial != appliedSpatial || sceneChanged || spatialFailureLogged) {
             try {
+                boolean sceneReady = environmentEffects == null || !environmentEffects.supported()
+                    || environmentEffects.apply(requestedScene.reverb());
                 for (Map.Entry<UUID, Channel> entry : channels.entrySet()) {
                     boolean sourceIsSpatial = Boolean.TRUE.equals(sourceSpatial.get(entry.getKey()));
-                    boolean effectiveSpatial = requestedSpatial && sourceIsSpatial;
                     entry.getValue()
-                        .setSpatial(effectiveSpatial);
-                    applyEnvironmentRoute(entry.getValue(), requestedSpatial, sourceIsSpatial, routeProfile);
+                        .setSpatial(requestedSpatial && sourceIsSpatial);
+                    applyAcoustics(entry.getValue(), entry.getKey(), requestedSpatial && sourceIsSpatial, requestedScene);
                 }
                 appliedSpatial = requestedSpatial;
-                if (profileReady) appliedAcousticProfile = requestedProfile;
+                if (sceneReady) appliedAcousticScene = requestedScene;
                 spatialFailureLogged = false;
             } catch (RuntimeException | LinkageError failure) {
                 if (!spatialFailureLogged) {
@@ -755,7 +776,7 @@ public final class AudioPlayback {
         appliedListenerGain = Float.NaN;
         appliedSpatial = !spatial;
         appliedPoseKnown = false;
-        appliedAcousticProfile = null;
+        appliedAcousticScene = null;
     }
 
     private void runTask(Runnable task) {
@@ -766,13 +787,10 @@ public final class AudioPlayback {
         }
     }
 
-    private void applyEnvironmentRoute(Channel channel, boolean globalSpatial, boolean sourceIsSpatial,
-        AcousticProfile profile) {
+    private void applyAcoustics(Channel channel, UUID sender, boolean positional, AcousticScene scene) {
         VoiceEnvironmentEffects effects = environmentEffects;
-        boolean supported = effects != null && effects.supported();
-        if (!supported) return;
-        boolean enabled = AcousticRoutingPolicy.effectsEnabled(globalSpatial, sourceIsSpatial, profile, true);
-        channel.setEnvironmentEffects(enabled ? effects.auxiliarySlot() : 0, enabled ? effects.directFilter() : 0);
+        if (effects == null || !effects.supported()) return;
+        channel.setAcoustics(effects, positional ? scene.path(sender) : null);
     }
 
     private void processFrame(PlaybackFrame frame) {
@@ -800,7 +818,10 @@ public final class AudioPlayback {
         sourceSpatial.put(frame.senderId, frame.sourceSpatial);
         boolean effectiveSpatial = spatial && frame.sourceSpatial;
         ch.setSpatial(effectiveSpatial);
-        applyEnvironmentRoute(ch, spatial, frame.sourceSpatial, appliedAcousticProfile);
+        applyAcoustics(ch, frame.senderId, effectiveSpatial, acousticScene);
+        if (effectiveSpatial) heardVoices.put(
+            frame.senderId,
+            new HeardAt(new HeardVoice(frame.senderId, frame.x, frame.y + MOUTH_HEIGHT, frame.z), System.nanoTime()));
         // Preserve the latest world position even while global 3D playback is disabled.
         ch.setPosition(frame.x, frame.y, frame.z);
         if (effectiveSpatial) {
@@ -848,8 +869,8 @@ public final class AudioPlayback {
         AL10.alDistanceModel(AL10.AL_INVERSE_DISTANCE_CLAMPED);
         if (environmentEffects != null) environmentEffects.close();
         environmentEffects = VoiceEnvironmentEffects.create();
-        if (environmentEffects.supported()) environmentEffects.apply(acousticProfile);
-        appliedAcousticProfile = acousticProfile;
+        // Reconcile applies the current scene on the next cycle.
+        appliedAcousticScene = null;
         appliedListenerGain = listenerGain;
         appliedSpatial = spatial;
         appliedPoseKnown = false;
