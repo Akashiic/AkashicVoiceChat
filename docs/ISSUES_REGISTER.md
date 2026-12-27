@@ -16,7 +16,7 @@ Legend - Evidence: LO = LIVE-OBSERVED, ST = STATIC, AU = AUTOMATED, none = no ev
 | 8 | Closed 2026-12-27 (reviewed in PR 30). Re-verify carried-over items from CONTINUITY | verification | - | ST | `PROJECT_STATE.md` section 5 | overlaps #3 |
 | 9 | G1 Controlled backend process restart | gate | - | none live | `HOMOLOGATION.md` | needs #2, #4 |
 | 10 | G2 Two-client WAN listening | gate | - | none live | `HOMOLOGATION.md` | needs #2, #3, #4 |
-| 11 | G3 Acoustic review + AGC/limiter decision | gate | - | none | `HOMOLOGATION.md` | needs #10 |
+| 11 | G3 Acoustic review + AGC/limiter (implemented, listening test open) | gate | - | none | `HOMOLOGATION.md` | needs #10 |
 | 12 | G4 Real mobile acceptance (failing on tested runs) | gate | - | LO (negative) | F6, F7 | needs #17, #18 |
 | 13 | G5 Controlled production canary | gate | - | none | `HOMOLOGATION.md` | needs G1-G4 triage |
 | 14 | G6 Premium live acceptance | gate | - | none live | `HOMOLOGATION.md` | needs #3, #5 |

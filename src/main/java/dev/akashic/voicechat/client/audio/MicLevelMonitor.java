@@ -12,9 +12,15 @@ import dev.akashic.voicechat.client.MicGate;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureBackends;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureDevice;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureException;
+import dev.akashic.voicechat.client.audio.enhance.MicEnhancer;
+import dev.akashic.voicechat.client.audio.enhance.MicVerdict;
 import dev.akashic.voicechat.common.codec.AudioFormatSpec;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 
-/** Test-only capture meter using the same capture backend SPI as live voice. */
+/**
+ * Test-only capture meter using the same capture backend SPI as live voice. With loopback, the player hears what the
+ * others would: the voice after everything the settings do to it, and after the codec.
+ */
 public final class MicLevelMonitor {
 
     private static final long STALL_NANOS = 5_000_000_000L;
@@ -31,6 +37,8 @@ public final class MicLevelMonitor {
     private volatile String error;
     private volatile String deviceName;
     private volatile long lastSampleNanos;
+    private volatile MicEnhancer enhancer;
+    private volatile boolean howled;
 
     public MicLevelMonitor(String deviceId) {
         this(deviceId, false);
@@ -46,6 +54,8 @@ public final class MicLevelMonitor {
         if (running) return;
         error = null;
         deviceName = null;
+        enhancer = null;
+        howled = false;
         running = true;
         AudioCaptureBackends.forgetFailures(deviceId);
         run(this::openAndMonitor);
@@ -159,6 +169,28 @@ public final class MicLevelMonitor {
         return latestRms;
     }
 
+    /** What the test found out about this microphone, or null while it knows nothing. */
+    public MicVerdict verdict() {
+        MicEnhancer current = enhancer;
+        if (current == null) return null;
+        return MicVerdict.of(
+            current.report(),
+            MicEnhancer.Settings.configured(true),
+            MicGate.mode() == MicGate.Mode.VOICE,
+            AkashicVoiceChatConfig.thresholdDb());
+    }
+
+    /** Null while nothing is being tested. */
+    public MicEnhancer.Report report() {
+        MicEnhancer current = enhancer;
+        return current != null ? current.report() : null;
+    }
+
+    /** The speakers fed the microphone, so the player's own voice is not played any more. */
+    public boolean howled() {
+        return howled;
+    }
+
     public String error() {
         return error;
     }
@@ -184,6 +216,19 @@ public final class MicLevelMonitor {
     }
 
     private void loop(AudioCaptureDevice session) {
+        if (!loopback) {
+            loop(session, null, null);
+            return;
+        }
+        MicEnhancer processing = new MicEnhancer(session.description());
+        enhancer = processing;
+        try (VoiceRoundTrip codec = new VoiceRoundTrip()) {
+            loop(session, processing, codec);
+        }
+    }
+
+    private void loop(AudioCaptureDevice session, MicEnhancer processing, VoiceRoundTrip codec) {
+        HowlGuard guard = new HowlGuard();
         byte[] pcmBytes = new byte[AudioFormatSpec.FRAME_BYTES_PCM_S16];
         short[] pcm = new short[AudioFormatSpec.FRAME_SAMPLES];
         while (running) {
@@ -201,7 +246,17 @@ public final class MicLevelMonitor {
             }
             if (!running) return;
             decodePcm(pcmBytes, pcm);
-            latestRms = MicGate.computeRms(pcm);
+            if (processing == null) {
+                latestRms = MicGate.computeRms(pcm);
+                continue;
+            }
+            latestRms = processing.process(pcm, true, session, MicEnhancer.Settings.configured(true));
+            codec.pass(pcm);
+            if (guard.hear(MicGate.computeRms(pcm))) {
+                howled = true;
+                continue;
+            }
+            encodePcm(pcm, pcmBytes);
             writeLoopback(pcmBytes);
         }
     }
@@ -211,6 +266,13 @@ public final class MicLevelMonitor {
             int lo = bytes[i * 2] & 0xFF;
             int hi = bytes[i * 2 + 1];
             pcm[i] = (short) ((hi << 8) | lo);
+        }
+    }
+
+    private static void encodePcm(short[] pcm, byte[] bytes) {
+        for (int i = 0; i < AudioFormatSpec.FRAME_SAMPLES; i++) {
+            bytes[i * 2] = (byte) pcm[i];
+            bytes[i * 2 + 1] = (byte) (pcm[i] >> 8);
         }
     }
 

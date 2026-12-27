@@ -90,4 +90,4 @@ Para instalar o mod, escolha o JAR de distribuição em `build/libs/`. Os arquiv
 
 Projeto de [Akashiic](https://github.com/Akashiic) para a Rede Akashic, derivado do [ProxyChat](https://github.com/Tony20494/ProxyChat) de Julius Meinking. O aviso original está preservado na [licença MIT](LICENSE).
 
-O JAR inclui a licença BSD do Concentus e os avisos de `com.plasmoverse:opus-jni-rust:1.0.4` e libopus em `META-INF/licenses/`. A integração com Simple Voice Chat usa sua API pública.
+O JAR inclui a licença BSD do Concentus e os avisos de `com.plasmoverse:opus-jni-rust:1.0.4` e libopus em `META-INF/licenses/`, além da licença BSD do RNNoise, cuja rede treinada vem no arquivo. A integração com Simple Voice Chat usa sua API pública.

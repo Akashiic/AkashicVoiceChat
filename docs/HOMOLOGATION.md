@@ -56,7 +56,7 @@ CLIENT59's own receipt is explicit: `wan_remote_peer_proven: false`, `remote_voi
 |---|---|---|---|---|
 | G1 | Controlled backend process restart | Real restart of the authorised backend/Agent, voice recovers, no stale session or leak, status receipts before/after | OPEN | #9 |
 | G2 | Two-client remote listening | Two real clients, bidirectional audible speech, preferably cross-backend, session-bound counters rising on both sides | OPEN | #10 |
-| G3 | Acoustic review + AGC/limiter decision | Physical mic/speaker/headset pass (clipping, echo, pumping, intelligibility) and an explicit "AGC not needed" or implement-and-qualify decision | OPEN | #11 |
+| G3 | Acoustic review + AGC/limiter decision | Physical mic/speaker/headset pass (clipping, echo, pumping, intelligibility) with noise reduction and AGC. Decision of 2026-12-27: implement and qualify; implemented, AUTOMATED ([`MICROPHONE.md`](MICROPHONE.md)), not heard yet | OPEN | #11 |
 | G4 | Real mobile acceptance | Pojav (legacy) + Amethyst on real devices: capture, playback, touch PTT, focus/background, thermal, battery, prolonged session | OPEN — failing on the tested device runs of RC7 (no microphone backend; playback thread loss). Both were worked on since; to be repeated with the current jar and the launcher's microphone permission | #12, #17, #18 |
 | G5 | Controlled production canary | Operator/player feedback, rollback ready, stable telemetry, explicit acceptance | OPEN | #13 |
 | G6 | Premium live acceptance | Headset unplug/replug during remote voice; outdoor/room/cave/underwater listening; nametag + PTT visual acceptance | OPEN | #14 |
@@ -71,7 +71,7 @@ CLIENT59's own receipt is explicit: `wan_remote_peer_proven: false`, `remote_voi
 6. Capture the Baseline (`parse-status-v3.ps1`, `apply-status-v3.ps1`).
 7. Run real two-client speech, backend transfer and controlled backend restart.
 8. Physical output hot-plug while remote voice is audible.
-9. Outdoor/room/cave/underwater listening and general acoustic review; record the AGC/limiter decision.
+9. Outdoor/room/cave/underwater listening and general acoustic review; judge noise reduction and AGC with real microphones, on and off.
 10. Review normal/sneaking/sleeping nametag suffix and local/remote PTT visuals.
 11. Real Pojav and Amethyst acceptance.
 12. Capture Cleanup and finalise the evidence chain (`evaluate-session-v3.ps1`, `evaluate-canary-v3.ps1`).

@@ -33,6 +33,8 @@ public final class AkashicVoiceChatConfig {
     public static final int DEFAULT_VOICE_PRE_ROLL_MS = 40;
     public static final int DEFAULT_PTT_TAIL_MS = 100;
     public static final boolean DEFAULT_NOISE_SUPPRESSION = false;
+    public static final boolean DEFAULT_NOISE_REDUCTION = true;
+    public static final boolean DEFAULT_AUTOMATIC_GAIN = true;
     public static final String DEFAULT_AUDIO_3D_MODE = "normal";
     public static final double DEFAULT_REFERENCE_DISTANCE = 4.0;
     public static final String DEFAULT_DISTANCE_CURVE = "natural";
@@ -69,6 +71,8 @@ public final class AkashicVoiceChatConfig {
     private static volatile int voicePreRollMillis = DEFAULT_VOICE_PRE_ROLL_MS;
     private static volatile int pttTailMillis = DEFAULT_PTT_TAIL_MS;
     private static volatile boolean noiseSuppression = DEFAULT_NOISE_SUPPRESSION;
+    private static volatile boolean noiseReduction = DEFAULT_NOISE_REDUCTION;
+    private static volatile boolean automaticGain = DEFAULT_AUTOMATIC_GAIN;
     private static volatile boolean geloIcons;
     private static volatile String audio3dMode = DEFAULT_AUDIO_3D_MODE;
     private static volatile double referenceDistance = DEFAULT_REFERENCE_DISTANCE;
@@ -220,7 +224,18 @@ public final class AkashicVoiceChatConfig {
             "noiseSuppression",
             "client",
             DEFAULT_NOISE_SUPPRESSION,
-            "Legacy key retained. Enables only a one-pole high-pass filter for DC/low-frequency rumble; not noise gating or RNNoise.");
+            "Legacy key retained. Enables only a one-pole high-pass filter for DC/low-frequency rumble; not noise gating or RNNoise. See noiseReduction.");
+        noiseReduction = cfg.getBoolean(
+            "noiseReduction",
+            "client",
+            DEFAULT_NOISE_REDUCTION,
+            "Remove fans, keyboards and hiss from your microphone with the RNNoise network. Adds 20 ms of delay. A clean microphone keeps its own sound.");
+        automaticGain = cfg.getBoolean(
+            "automaticGain",
+            "client",
+            // Whoever chose a gain of their own keeps it until they ask for the automatic one.
+            micAmplification == DEFAULT_MIC_AMPLIFICATION,
+            "Bring your voice to the same loudness as everyone else's. While it is on, microphoneAmplification only counts for voice activation.");
         geloIcons = "gelo".equals(
             choice(
                 "client",
@@ -346,6 +361,8 @@ public final class AkashicVoiceChatConfig {
         stored("client", "playbackVolume").set(playbackVolume);
         stored("client", "microphoneAmplification").set(micAmplification);
         stored("client", "noiseSuppression").set(noiseSuppression);
+        stored("client", "noiseReduction").set(noiseReduction);
+        stored("client", "automaticGain").set(automaticGain);
         stored("client", "iconTheme").set(geloIcons ? "gelo" : "brisa");
         stored("client", "audio3dMode").set(audio3dMode);
         stored("client", "referenceDistance").set(referenceDistance);
@@ -493,6 +510,22 @@ public final class AkashicVoiceChatConfig {
 
     public static void setNoiseSuppression(boolean v) {
         noiseSuppression = v;
+    }
+
+    public static boolean noiseReduction() {
+        return noiseReduction;
+    }
+
+    public static void setNoiseReduction(boolean value) {
+        noiseReduction = value;
+    }
+
+    public static boolean automaticGain() {
+        return automaticGain;
+    }
+
+    public static void setAutomaticGain(boolean value) {
+        automaticGain = value;
     }
 
     public static boolean useGeloIcons() {

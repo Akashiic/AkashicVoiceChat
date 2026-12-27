@@ -4,7 +4,7 @@ akashicvoicechat.gui.hub.title=AkashicVoiceChat
 # Controles individuais, válidos apenas para a sessão atual de voz
 akashicvoicechat.gui.hub.players=Vozes individuais
 akashicvoicechat.gui.speakers.title=Vozes individuais
-akashicvoicechat.gui.speakers.session=Volume relativo da voz; só nesta sessão
+akashicvoicechat.gui.speakers.session=Volume relativo da voz; fica salvo
 akashicvoicechat.gui.speakers.search=Buscar por nome ou UUID
 akashicvoicechat.gui.speakers.empty=Nenhum falante ouvido nesta lista
 akashicvoicechat.gui.speakers.offline=Reprodução de voz indisponível
@@ -28,10 +28,22 @@ akashicvoicechat.gui.quality.apply=Aplica no próximo quadro de voz codificado
 akashicvoicechat.gui.quality.format=48 kHz mono | 20 ms | taxa variável
 akashicvoicechat.gui.quality.filter=Filtro passa-altas
 akashicvoicechat.gui.quality.filterHelp=Reduz DC e ruído de baixa frequência
-akashicvoicechat.gui.quality.notDenoiser=Não remove ruído em geral; não é RNNoise
+akashicvoicechat.gui.quality.notDenoiser=Ventilador e teclado: Redução de ruído, nas configurações
 akashicvoicechat.gui.quality.saveFailed=Alterado em memória; falha ao salvar
 akashicvoicechat.gui.quality.small=Aumente a janela ou reduza a escala da GUI
-akashicvoicechat.gui.set.noise=Filtro passa-altas
+akashicvoicechat.gui.set.noiseReduction=Redução de ruído
+akashicvoicechat.gui.set.autoGain=Ganho automático
+akashicvoicechat.gui.set.automatic=automático
+akashicvoicechat.gui.micTest.listening=Você se ouve como os outros te ouvem
+akashicvoicechat.gui.micTest.waiting=Fale normalmente por alguns segundos
+akashicvoicechat.gui.micTest.clipping=Estourando: baixe o microfone no sistema
+akashicvoicechat.gui.micTest.below_threshold=Sua voz não abre o microfone: baixe o limiar
+akashicvoicechat.gui.micTest.too_quiet=Baixo demais: chegue perto ou aumente no sistema
+akashicvoicechat.gui.micTest.noisy=Há ruído de fundo: ligue a redução de ruído
+akashicvoicechat.gui.micTest.good=Ótimo: sua voz chega clara aos outros
+akashicvoicechat.gui.micTest.failed=O microfone não abriu: escolha outro
+akashicvoicechat.gui.micTest.headset=Use fone de ouvido para não dar microfonia
+akashicvoicechat.gui.micTest.howl=Microfonia: som pausado. Use fone e teste de novo
 
 # Superfície de segurar para falar em mouse/toque
 akashicvoicechat.gui.touch.title=Segurar para falar

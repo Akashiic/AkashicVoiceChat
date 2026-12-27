@@ -6,7 +6,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Session-local controls, indexed only by the authenticated stream's sender UUID. */
+/**
+ * Controls of this session, indexed only by the authenticated stream's sender UUID. With {@link SpeakerPreferences}, a
+ * player heard for the first time starts with what was chosen for them before.
+ */
 public final class SpeakerControls {
 
     public static final int MAX_SPEAKERS = 4096;
@@ -64,7 +67,17 @@ public final class SpeakerControls {
         }
     }
 
+    private final SpeakerPreferences preferences;
     private volatile Snapshot snapshot = new Snapshot(Collections.<UUID, State>emptyMap());
+
+    /** Nothing is kept after this session. */
+    public SpeakerControls() {
+        this(null);
+    }
+
+    SpeakerControls(SpeakerPreferences preferences) {
+        this.preferences = preferences;
+    }
 
     public Snapshot snapshot() {
         return snapshot;
@@ -83,8 +96,10 @@ public final class SpeakerControls {
             current = snapshot;
             if (current.entries.containsKey(sender)) return current.state(sender);
             if (current.entries.size() >= MAX_SPEAKERS) return DEFAULT;
+            SpeakerPreferences.Choice chosen = preferences != null ? preferences.get(sender) : null;
+            State created = chosen != null ? new State(chosen.percent(), chosen.muted(), new Object())
+                : new State(100, false, new Object());
             Map<UUID, State> next = new HashMap<>(current.entries);
-            State created = new State(100, false, new Object());
             next.put(sender, created);
             snapshot = new Snapshot(next);
             return created;
@@ -103,6 +118,7 @@ public final class SpeakerControls {
         Map<UUID, State> next = new HashMap<>(current.entries);
         next.put(sender, new State(percent, muted, token));
         snapshot = new Snapshot(next);
+        if (preferences != null) preferences.put(sender, percent, muted);
         return true;
     }
 

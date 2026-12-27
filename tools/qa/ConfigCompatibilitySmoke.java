@@ -14,6 +14,7 @@ public final class ConfigCompatibilitySmoke {
         Path dir = Files.createTempDirectory("config-compat-");
         try (QualityTestEnvironment environment = new QualityTestEnvironment(dir.toFile())) {
             playerSettingsAreReadAsTheyWere(dir.resolve("same.cfg"));
+            chosenGainStaysInCharge(dir.resolve("gain.cfg"));
             brokenValuesFallBack(dir.resolve("broken.cfg"));
             settersKeepTheLimits();
             commentsSurviveSaving(dir.resolve("comments.cfg"));
@@ -52,6 +53,26 @@ public final class ConfigCompatibilitySmoke {
         check(AkashicVoiceChatConfig.selectedMicMixer().contains("Headset (USB)"), "microphone");
         check(AkashicVoiceChatConfig.firstRunComplete(), "first run");
         check(AkashicVoiceChatConfig.voiceRadius() == 64, "radius");
+    }
+
+    private static void chosenGainStaysInCharge(Path file) throws Exception {
+        check(!AkashicVoiceChatConfig.automaticGain(), "automatic gain took over a gain of 3.0");
+        Files.writeString(file, """
+            client {
+                D:microphoneAmplification=1.0
+                B:noiseSuppression=true
+            }
+            """);
+        AkashicVoiceChatConfig.load(file.toFile());
+        check(AkashicVoiceChatConfig.automaticGain(), "automatic gain is off without a chosen gain");
+        check(AkashicVoiceChatConfig.noiseSuppression() && AkashicVoiceChatConfig.noiseReduction(), "noise settings");
+        AkashicVoiceChatConfig.setNoiseReduction(false);
+        AkashicVoiceChatConfig.setMicAmplification(2.0);
+        AkashicVoiceChatConfig.save();
+        AkashicVoiceChatConfig.load(file.toFile());
+        check(!AkashicVoiceChatConfig.noiseReduction(), "noise reduction came back on");
+        check(AkashicVoiceChatConfig.automaticGain(), "a saved choice was lost");
+        AkashicVoiceChatConfig.setNoiseReduction(true);
     }
 
     private static void brokenValuesFallBack(Path file) throws Exception {

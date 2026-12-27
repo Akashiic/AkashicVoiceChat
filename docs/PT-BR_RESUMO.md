@@ -1,6 +1,6 @@
 # AkashicVoiceChat — resumo em português
 
-Segure **X** para falar. O menu Jade abre com **O** por padrão. Em **Configurações → Tema dos ícones**, alterne entre **Brisa** (padrão, com contornos) e **Gelo** (ícones sólidos). Em janelas pequenas, o botão de configurações aparece como **Ajustes**. A escolha vale também para o HUD e fica salva neste cliente. Use **Todos** para buscar jogadores ou redefinir o volume individual. O volume por jogador vale só para a sessão atual.
+Segure **X** para falar. O menu Jade abre com **O** por padrão. Em **Configurações → Tema dos ícones**, alterne entre **Brisa** (padrão, com contornos) e **Gelo** (ícones sólidos). Em janelas pequenas, o botão de configurações aparece como **Ajustes**. A escolha vale também para o HUD e fica salva neste cliente. Use **Todos** para buscar jogadores ou redefinir o volume individual. O volume e o silêncio de cada jogador ficam salvos em `config/akashicvoicechat-players.txt`.
 
 **Java 21 (27/12/2026):** o mod agora é compilado para Java 21, o mesmo que o TEOF 7.9 exige. Ele não abre mais em Java 8. Configurações, protocolo e canal de rede não mudaram, então cliente e servidor podem ser atualizados em momentos diferentes.
 
@@ -9,6 +9,8 @@ Em **Configurações → Ambiente**, escolha **Desligado**, **Sutil**, **Natural
 **Voz 3D (27/12/2026):** a direção e o volume por distância foram refeitos. A voz acompanha a imagem quadro a quadro, sai da boca do jogador, mantém esquerda e direita ao olhar para cima ou para baixo e some aos poucos no limite do alcance, sem corte. As configurações existentes continuam valendo; `distanceCurve=clear` é uma opção nova que deixa a voz distante mais audível. Medido em gravações com o OpenAL do TEOF 7.9; falta ouvir no jogo. Detalhes: [`SPATIAL_VOICE.md`](SPATIAL_VOICE.md).
 
 **Voz sem picotes (27/12/2026):** a voz recebida agora toca no ritmo certo, com 60 a 100 ms de folga, e a ativação por voz e o aperte-para-falar não cortam mais o começo e o fim das palavras. O comando `/avstats` mostra os contadores no cliente. Testado só de forma automática; falta ouvir no jogo.
+
+**Microfone (27/12/2026):** o mod agora tira ventilador, teclado e chiado da sua voz, e deixa todo mundo com volume parecido. As duas coisas vêm ligadas e podem ser desligadas em **Configurações**. Quem já tinha escolhido uma amplificação diferente de 100% continua com ela, e o ganho automático começa desligado. O teste de microfone toca a sua voz como os outros ouvem e diz o que está errado. Testado só de forma automática; falta ouvir no jogo. Detalhes em [`MICROPHONE.md`](MICROPHONE.md).
 
 **Pacotes perdidos (27/12/2026):** quando a conexão de alguém perde pacotes, os trechos perdidos voltam dentro dos pacotes seguintes, a tempo de tocar no lugar certo. Na simulação, com 5% de perda, a voz que faltava caiu de 4,9% para 0,01%. Isso só liga na conexão que está perdendo e desliga sozinho, então quem tem internet boa não gasta nada a mais. Versões antigas continuam funcionando com as novas. Para desligar, use `lossRecovery=false`. Falta testar numa conexão ruim de verdade. Detalhes: [`LOSS_RECOVERY.md`](LOSS_RECOVERY.md).
 
@@ -34,7 +36,7 @@ O rótulo `0.1.0-alpha.5-akashic-voice.11+022dc1f922-dirty` **não identifica um
 
 - Portões automatizados (build, matriz Java 8, 186 testes da plataforma, mutações, verificação independente do selo): **todos PASS no RC7**, segundo os recibos de 2026-09-17. Eu **não reexecutei** esses testes nesta consolidação.
 - Progresso estimado (julgamento, não medição): 99 % do escopo estável-v1 principal (RC5) e 97 % do escopo expandido com recursos premium (RC7). Meu parecer: tratar os 97 % como **limite superior** até triar os defeitos de campo abaixo.
-- Nada está **aprovado ao vivo**. Faltam seis portões ao vivo (G1–G6): reinício controlado do backend, escuta com dois clientes via WAN, revisão acústica + decisão sobre AGC, aceitação em celular real, canário em produção, aceitação dos extras premium.
+- Nada está **aprovado ao vivo**. Faltam seis portões ao vivo (G1–G6): reinício controlado do backend, escuta com dois clientes via WAN, revisão acústica + escuta da redução de ruído e do AGC, aceitação em celular real, canário em produção, aceitação dos extras premium.
 
 ## O que os logs reais mostraram (154 logs de desktop, 59 de Android)
 

@@ -13,6 +13,7 @@ import dev.akashic.voicechat.client.AvStatsCommand;
 import dev.akashic.voicechat.client.ClientVoiceBootstrap;
 import dev.akashic.voicechat.client.keybinds.AkashicVoiceChatKeybinds;
 import dev.akashic.voicechat.client.keybinds.PttInputBridge;
+import dev.akashic.voicechat.client.playback.SpeakerPreferences;
 import dev.akashic.voicechat.client.render.MicHudOverlay;
 import dev.akashic.voicechat.client.render.SpeakerOverlay;
 import dev.akashic.voicechat.config.LegacySettings;
@@ -23,6 +24,10 @@ public class ClientProxy extends CommonProxy {
     public void preInit(FMLPreInitializationEvent event) {
         super.preInit(event);
         LegacySettings.importKeys(new File(Minecraft.getMinecraft().mcDataDir, "options.txt"));
+        SpeakerPreferences.share(
+            event.getSuggestedConfigurationFile()
+                .toPath()
+                .resolveSibling("akashicvoicechat-players.txt"));
     }
 
     @Override
