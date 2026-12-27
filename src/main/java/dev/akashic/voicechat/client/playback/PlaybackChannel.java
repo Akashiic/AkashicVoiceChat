@@ -26,6 +26,9 @@ public final class PlaybackChannel implements AudioPlayback.Channel {
     private float pcmBoost = 1f;
     private long clippedSamples;
     private long discardedGainChangeBuffers;
+    private int lostFrames;
+    private final BacklogTrim backlog = new BacklogTrim();
+    private float speed = 1f;
     private static final java.util.concurrent.atomic.AtomicBoolean fallbackWarning = new java.util.concurrent.atomic.AtomicBoolean();
     private final Deque<Integer> recycledBuffers = new ArrayDeque<>();
     private final IntBuffer idScratch = BufferUtils.createIntBuffer(1);
@@ -180,7 +183,13 @@ public final class PlaybackChannel implements AudioPlayback.Channel {
         int queued = AL10.alGetSourcei(sourceId, AL10.AL_BUFFERS_QUEUED);
         if (queued >= MAX_QUEUED_BUFFERS) {
             // Drop frame to keep latency bounded.
+            lostFrames++;
             return;
+        }
+        float wantedSpeed = backlog.update(queued);
+        if (wantedSpeed != speed) {
+            AL10.alSourcef(sourceId, AL10.AL_PITCH, wantedSpeed);
+            speed = wantedSpeed;
         }
 
         int bufferId;
@@ -211,6 +220,13 @@ public final class PlaybackChannel implements AudioPlayback.Channel {
         if (AL10.alGetSourcei(sourceId, AL10.AL_SOURCE_STATE) != AL10.AL_PLAYING) {
             AL10.alSourcePlay(sourceId);
         }
+    }
+
+    @Override
+    public int takeLostFrames() {
+        int lost = lostFrames;
+        lostFrames = 0;
+        return lost;
     }
 
     public void close() {

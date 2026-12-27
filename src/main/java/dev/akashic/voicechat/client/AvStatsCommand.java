@@ -13,6 +13,8 @@ import net.minecraft.util.ChatComponentTranslation;
 
 import dev.akashic.voicechat.BuildIdentity;
 import dev.akashic.voicechat.client.jitter.PlayoutStats;
+import dev.akashic.voicechat.client.playback.AudioPlayback;
+import dev.akashic.voicechat.client.playback.OutputStats;
 
 /** Client command {@code /avstats}: how incoming voice has been playing on this machine. */
 public final class AvStatsCommand extends CommandBase {
@@ -68,6 +70,17 @@ public final class AvStatsCommand extends CommandBase {
                     String.format(Locale.ROOT, "%.1f%%", 100.0 * link.incomingLoss()),
                     link.repeatedToUs(),
                     link.repeatedByUs()));
+        }
+        AudioPlayback playback = AudioPlayback.get();
+        if (playback != null) {
+            OutputStats output = playback.outputStats();
+            sender.addChatMessage(
+                new ChatComponentTranslation(
+                    "akashicvoicechat.stats.output",
+                    output.lostFrames(),
+                    output.stalls(),
+                    output.longestStallMillis(),
+                    output.recoveries()));
         }
         for (Map.Entry<UUID, PlayoutStats> talker : client.talkerStats()
             .entrySet()) {

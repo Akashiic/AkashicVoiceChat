@@ -8,16 +8,36 @@ Por exemplo, 50% no Mixer geral, 50% no canal de voz e 100% no Jade resultam em 
 
 ## O que acontece quando o fone desconecta
 
-O Minecraft mantém a propriedade do OpenAL. A voz pausa suas chamadas nativas durante os eventos de fim de tick em que o Mixer pode reiniciar o áudio. Ao trocar o contexto, descarta os identificadores antigos de fontes, filtros e efeitos, além dos quadros de voz pendentes. A reprodução aguarda duas observações do mesmo contexto antes de voltar.
+O Minecraft mantém a propriedade do OpenAL. Ao trocar o contexto, descarta os identificadores antigos de fontes, filtros e efeitos, além dos quadros de voz pendentes. A reprodução aguarda duas observações do mesmo contexto antes de voltar.
 
 | Situação | Quem atua |
 | --- | --- |
 | Mixer com `recoverEngine` ligado | O Mixer recupera o motor de som. A voz aguarda o retorno. |
 | Mixer com `followDefaultDevice` ativo | O Mixer acompanha mudanças na saída padrão. |
-| Sem a opção correspondente | O cliente de voz pode solicitar a reinicialização do motor de som do Minecraft após confirmar o problema. |
+| Sem a opção correspondente | O cliente de voz leva o som para a saída padrão do sistema sem reiniciar o motor (`OutputDeviceSwitch`, só no LWJGL 3). Se isso não for possível, reinicia o motor de som do Minecraft. |
+| Hodgepodge com gerenciamento de saída | Leva o som para o novo dispositivo sem trocar o contexto. A voz continua. |
 | Captura OpenAL sem amostras por dois segundos ou com dispositivo inválido | A leitura termina e a busca automática abre outro microfone, na voz e no teste local. |
 
-O indicador de saída fica em **O → Configurações → Saída de áudio**. Se o som continuar indisponível, confira a saída padrão do sistema, o volume do Minecraft, o Mixer e o Jade. Um Mixer que anuncia recuperação automática e depois desativa internamente o monitor pode deixar a voz aguardando. Reiniciar o jogo com o fone conectado permite verificar esse caso.
+O indicador de saída fica em **O → Configurações → Saída de áudio**. Se o som continuar indisponível, confira a saída padrão do sistema, o volume do Minecraft, o Mixer e o Jade. Um Mixer anterior a 27/12/2026 que anuncia recuperação automática e depois desativa internamente o monitor pode deixar a voz aguardando. Reiniciar o jogo com o fone conectado permite verificar esse caso.
+
+## A voz não espera o jogo
+
+A voz usa o mesmo OpenAL do Minecraft. Até 27/12/2026 ela parava durante o fim de cada tick, enquanto os outros mods rodavam, e também enquanto o Paulscode carregava um som, porque os dois usam a mesma trava. Travadas de 100 ms ou mais cortavam a voz.
+
+| Situação (simulada, voz contínua) | Antes | Agora |
+| --- | --- | --- |
+| Fim de tick de 100 ms, uma vez por segundo | corte de 52 ms e 60 ms de atraso a mais | nada |
+| Fim de tick de 500 ms, uma vez por segundo | 35% da voz perdida | nada |
+| Fim de tick ocupado por 48 dos 50 ms | 30% da voz perdida | nada |
+| Primeiro carregamento de sons grandes | corte de 168 ms | nada |
+
+A pausa existia porque, no LWJGL 2, fechar o motor de som descarrega a biblioteca, e uma chamada feita nesse instante falha. No LWJGL 3 com OpenAL Soft (o do TEOF 7.9) a biblioteca continua carregada e uma chamada sem contexto não faz nada. `OpenAlTeardownSmoke` fecha e abre o motor centenas de vezes durante chamadas da voz. Uma execução avulsa mais longa fez 12.657 trocas sem falha. Em qualquer outra combinação, e enquanto a voz se recupera, a trava e a pausa continuam valendo (`OpenAlAccess.toleratesTeardown`).
+
+Se mesmo assim sobrar fila depois de uma travada, a voz toca 1% mais rápido até voltar ao normal, sem pular nada (`BacklogTrim`).
+
+No LWJGL 3, o microfone aberto pelo OpenAL também não espera o tick, continua durante um reinício do motor de som e é sempre fechado. Antes, um reinício feito por outro mod deixava o dispositivo aberto.
+
+`/avstats` mostra na linha **Saída de som** quantos quadros de 20 ms não chegaram ao alto-falante, quantas travadas houve, a maior delas e quantas vezes o som do jogo reiniciou. Travadas do aparelho ou do driver de som não aparecem ali.
 
 ## Como o mod encontra o microfone
 
@@ -52,4 +72,4 @@ A revisão local partiu de `3d85de6` e consultou a API do AkashicMixer em `dfd52
 - Execute `tools/qa/MixerIntegrationSmoke.java` sem o Mixer. Em outro processo, adicione a API v1 e suas dependências ao classpath e passe o argumento `mixer`. O teste verifica ganho, mute, comunicação de nível e as duas opções de recuperação.
 - Para validar em jogo, use dois clientes com fala contínua. Alterne fone USB, Bluetooth e alto-falantes, inclusive durante o teste de microfone. Repita com e sem o Mixer, com música tocando e com o canal silenciado. Confira se os sons do jogo continuam, se a voz retorna sem tocar falas antigas e se o microfone permanece mudo quando solicitado.
 
-A verificação automatizada usa saída virtual e injeção de falhas. Faltam os testes com dispositivos físicos, o conjunto completo de mods, drivers de terceiros e Android. A coordenação por tick cobre o monitor do Mixer analisado. Outros mods podem substituir o contexto fora desse intervalo.
+A verificação automatizada usa saída virtual e injeção de falhas. Faltam os testes com dispositivos físicos, o conjunto completo de mods, drivers de terceiros e Android. No LWJGL 2, a coordenação por tick cobre o monitor do Mixer analisado, e outros mods podem substituir o contexto fora desse intervalo.

@@ -46,6 +46,11 @@ public final class AudioPlayback {
 
         void enqueue(short[] pcm);
 
+        /** Frames that enqueue had to drop since the last call. */
+        default int takeLostFrames() {
+            return 0;
+        }
+
         void close();
     }
 
@@ -66,6 +71,9 @@ public final class AudioPlayback {
     private static final long OUTPUT_HEALTH_POLL_NANOS = 500_000_000L;
     private static final int OUTPUT_UNAVAILABLE_CONFIRMATIONS = 3;
     private static final long PLACEMENT_INTERVAL_NANOS = 8_000_000L;
+    /** Longer than what the source has queued, so a frame that waited this long was preceded by a gap. */
+    private static final long STALL_NANOS = 60_000_000L;
+    private static final long FRAME_FAILURE_LOG_NANOS = 30_000_000_000L;
 
     private static volatile AudioPlayback instance;
 
@@ -78,6 +86,12 @@ public final class AudioPlayback {
     private final AtomicLong droppedTasks = new AtomicLong();
     private final AtomicLong droppedFrames = new AtomicLong();
     private final AtomicLong outputRecoveries = new AtomicLong();
+    private final AtomicLong lostFrames = new AtomicLong();
+    private volatile long stalls;
+    private volatile long longestStallNanos;
+    private boolean stalled;
+    private long nextFrameFailureLog;
+    private int unloggedFrameFailures;
     private final OutputRecoveryController outputRecovery = new OutputRecoveryController();
     private final StreamEpochTracker streamEpochs = new StreamEpochTracker();
     private final Object listeningStateLock = new Object();
@@ -108,8 +122,11 @@ public final class AudioPlayback {
     private OpenAlOutputHealth outputHealth;
     private long nextOutputHealthPollNanos;
     private int outputUnavailablePolls;
-    private boolean measureLevels;
+    private final Object levelLock = new Object();
+    private volatile boolean measureLevels;
     private float audibleLevel;
+    // Audio worker only: the bound OpenAL survives a teardown by another thread, so no lock or tick can hold voice up.
+    private boolean independentOutput;
     private volatile boolean mixerFollowsDefault;
     private volatile ALCcontext boundContext;
     private ALCcontext settlingContext;
@@ -216,7 +233,7 @@ public final class AudioPlayback {
 
     /** Client tick consumes only an aggregate amplitude. No PCM or speaker identity leaves voice. */
     public float takeAudibleLevel() {
-        synchronized (OpenAlAccess.LOCK) {
+        synchronized (levelLock) {
             measureLevels = true;
             float level = audibleLevel;
             audibleLevel = 0F;
@@ -253,6 +270,10 @@ public final class AudioPlayback {
         return outputRecoveries.get();
     }
 
+    public OutputStats outputStats() {
+        return new OutputStats(lostFrames.get(), stalls, longestStallNanos / 1_000_000L, outputRecoveries.get());
+    }
+
     public String outputRecoveryReason() {
         return outputRecoveryReason;
     }
@@ -263,9 +284,11 @@ public final class AudioPlayback {
 
     public PlaybackFrame acquireFrame() {
         ListeningState state = listeningState;
-        if (!running || state.deafened || outputRecovery.recovering()) return null;
-        PlaybackFrame frame = freeFrames.poll();
-        if (frame != null) {
+        if (!running || state.deafened) return null;
+        PlaybackFrame frame = outputRecovery.recovering() ? null : freeFrames.poll();
+        if (frame == null) {
+            lostFrames.incrementAndGet();
+        } else {
             frame.listeningStateToken = state;
             frame.controlledSender = null;
             frame.speakerStateToken = null;
@@ -359,8 +382,10 @@ public final class AudioPlayback {
         }
         frame.prepare(senderId, sourceIsSpatial, x, y, z, sourceMaxDistance, whispering);
         frame.streamEpoch = streamEpoch;
+        frame.submittedNanos = System.nanoTime();
         synchronized (streamEpochs) {
             if (!running || outputRecovery.recovering()) {
+                if (running) lostFrames.incrementAndGet();
                 releaseFrame(frame);
                 return false;
             }
@@ -607,6 +632,10 @@ public final class AudioPlayback {
                 PlaybackFrame frame = pendingFrames.poll(10, TimeUnit.MILLISECONDS);
                 try {
                     while (running) {
+                        if (independentOutput) {
+                            runCycle(frame);
+                            break;
+                        }
                         synchronized (OpenAlAccess.LOCK) {
                             if (!OpenAlAccess.paused()) {
                                 runCycle(frame);
@@ -649,33 +678,36 @@ public final class AudioPlayback {
     }
 
     private void runCycle(PlaybackFrame frame) {
+        boolean ready = false;
         try {
-            audioCycle(frame);
+            ready = audioCycle(frame);
         } catch (RuntimeException | LinkageError failure) {
             if (!outputRecovery.recovering()) {
                 AkashicVoiceChat.LOG.warn("Voice output interrupted, waiting for OpenAL", failure);
                 beginOutputRecovery("UNAVAILABLE", System.nanoTime());
             }
         }
+        if (!ready && frame != null) lostFrames.incrementAndGet();
     }
 
-    private void audioCycle(PlaybackFrame frame) {
-        if (serviceOutputRecovery()) return;
+    /** False when there is no usable output, so the frame could not be played. */
+    private boolean audioCycle(PlaybackFrame frame) {
+        if (serviceOutputRecovery()) return false;
         ALCcontext current = OpenAlAccess.context();
         if (current == null) {
             long now = System.nanoTime();
-            if (nextOutputHealthPollNanos != 0 && now - nextOutputHealthPollNanos < 0) return;
+            if (nextOutputHealthPollNanos != 0 && now - nextOutputHealthPollNanos < 0) return false;
             nextOutputHealthPollNanos = now + OUTPUT_HEALTH_POLL_NANOS;
             if (++outputUnavailablePolls >= OUTPUT_UNAVAILABLE_CONFIRMATIONS) beginOutputRecovery("UNAVAILABLE", now);
-            return;
+            return false;
         }
         if (boundContext != null && current != boundContext) {
             beginOutputRecovery("CONTEXT_CHANGED", System.nanoTime());
-            return;
+            return false;
         }
         if (outputHealth == null) bindOutput(current, OpenAlOutputHealth.capture());
         pollOutputHealth();
-        if (outputRecovery.recovering() || outputUnavailablePolls > 0) return;
+        if (outputRecovery.recovering() || outputUnavailablePolls > 0) return false;
         reconcileListeningState();
         Runnable task;
         int taskBudget = MAX_PENDING_TASKS;
@@ -688,9 +720,35 @@ public final class AudioPlayback {
                 processFrame(frame);
             } catch (RuntimeException failure) {
                 closeChannel(frame.senderId);
-                AkashicVoiceChat.LOG.warn("Audio frame failed", failure);
+                lostFrames.incrementAndGet();
+                logFrameFailure(failure);
             }
         }
+        return true;
+    }
+
+    /** Without a free OpenAL source every frame fails, 50 times per second and speaker. */
+    private void logFrameFailure(RuntimeException failure) {
+        long now = System.nanoTime();
+        if (nextFrameFailureLog != 0 && now - nextFrameFailureLog < 0) {
+            unloggedFrameFailures++;
+            return;
+        }
+        nextFrameFailureLog = now + FRAME_FAILURE_LOG_NANOS;
+        AkashicVoiceChat.LOG.warn("Audio frame failed ({} more since the last report)", unloggedFrameFailures, failure);
+        unloggedFrameFailures = 0;
+    }
+
+    /** One stall delays a whole run of frames, so it counts once, until a frame arrives on time again. */
+    private void measureStall(PlaybackFrame frame) {
+        long waited = System.nanoTime() - frame.submittedNanos;
+        if (waited < STALL_NANOS) {
+            stalled = false;
+            return;
+        }
+        if (!stalled) stalls++;
+        stalled = true;
+        if (waited > longestStallNanos) longestStallNanos = waited;
     }
 
     private void pollOutputHealth() {
@@ -713,6 +771,8 @@ public final class AudioPlayback {
 
     private void beginOutputRecovery(String reason, long now) {
         if (!outputRecovery.request(now)) return;
+        // Until the engine is back and bound again, voice coordinates with its owner on every OpenAL.
+        independentOutput = false;
         outputRecoveryReason = reason;
         outputRecoveries.incrementAndGet();
         synchronized (streamEpochs) {
@@ -770,7 +830,9 @@ public final class AudioPlayback {
     }
 
     private void quiesceVoiceOutput() {
-        audibleLevel = 0F;
+        synchronized (levelLock) {
+            audibleLevel = 0F;
+        }
         discardStaleHandles();
         for (Channel channel : channels.values()) releaseChannel(channel);
         channels.clear();
@@ -778,7 +840,10 @@ public final class AudioPlayback {
         channelSpeakerTokens.clear();
         placements.clear();
         PlaybackFrame pending;
-        while ((pending = pendingFrames.poll()) != null) freeFrames.offer(pending);
+        while ((pending = pendingFrames.poll()) != null) {
+            lostFrames.incrementAndGet();
+            freeFrames.offer(pending);
+        }
         if (environmentEffects != null) {
             environmentEffects.close();
             environmentEffects = null;
@@ -803,6 +868,7 @@ public final class AudioPlayback {
     }
 
     private void processFrame(PlaybackFrame frame) {
+        measureStall(frame);
         reconcileListeningState();
         reconcileSpeakerChannels();
         if (!acceptListeningState(frame) || !acceptSpeakerState(frame) || !acceptFrameEpoch(frame)) {
@@ -841,12 +907,15 @@ public final class AudioPlayback {
             return;
         }
         ch.enqueue(frame.pcm());
+        lostFrames.addAndGet(ch.takeLostFrames());
         if (measureLevels) {
             float gain = listenerGain * speakerControls.state(frame.senderId)
                 .scale();
             if (effectiveSpatial) gain *= placement.gain();
             float amplitude = (float) MicGate.computeRms(frame.pcm()) * gain;
-            audibleLevel = Math.max(audibleLevel, Math.min(1F, amplitude));
+            synchronized (levelLock) {
+                audibleLevel = Math.max(audibleLevel, Math.min(1F, amplitude));
+            }
         }
     }
 
@@ -857,6 +926,7 @@ public final class AudioPlayback {
         outputDeviceName = safeDeviceName(health.outputName());
         outputUnavailablePolls = 0;
         nextOutputHealthPollNanos = System.nanoTime() + OUTPUT_HEALTH_POLL_NANOS;
+        independentOutput = OpenAlAccess.toleratesTeardown();
     }
 
     private static String safeDeviceName(String value) {

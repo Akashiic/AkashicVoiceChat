@@ -62,6 +62,13 @@ The direction and loudness of proximity voices were rewritten: per-frame head po
 
 A connection that loses packets gets earlier frames repeated inside later packets, negotiated and only while loss is measured. Contract, measurements and limits: [`LOSS_RECOVERY.md`](LOSS_RECOVERY.md). Evidence: AUTOMATED (`LossRecoverySmoke`, `LossRecoveryServerSmoke`, `RecoveryProtocolSmoke`, new cases in `EpochClientFlowSmoke`, `GatewayLossRecoveryTest`), including clients without the feature. Not done: a real lossy connection, with players.
 
+## Sound output (2026-12-27)
+
+- The network path was measured on loopback with 100 simulated players and lost nothing; loss came from the OpenAL output that voice shares with the game. Contract and measurements: [`AUDIO_RECOVERY.md`](AUDIO_RECOVERY.md).
+- On LWJGL 3 with OpenAL Soft the audio worker no longer takes `SoundSystemConfig.THREAD_SYNC` or waits for the END tick, except to bind to a new context. `OpenAlAccess.pause` stays for every other runtime.
+- `OutputStats` counts what the output lost; `/avstats` shows it.
+- Evidence: all QA programs pass, with the new `OpenAlTeardownSmoke` (AUTOMATED); the OpenAL microphone was read through a 600 ms tick and an engine restart on a virtual PulseAudio device (AUTOMATED, by hand). Not done: Windows, real headsets, the TEOF pack, Android.
+
 ## 1. Evidence grading used throughout
 
 | Grade | Meaning |

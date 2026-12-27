@@ -57,6 +57,7 @@ On a device: allow the microphone for the launcher, start the current jar and re
 
 ## Hypotheses carried by the issues (all unverified)
 
+- **#3 on LWJGL 3** (2026-12-27): `OpenAlTeardownSmoke` calls OpenAL while the engine is closed and opened, without a failure (AUTOMATED). The defect belongs to LWJGL 2, where voice still waits for the tick. A real sound reload in the pack is to be checked.
 - **H1** (#3): LWJGL 2.9.1 `AL.destroy()` resets AL/ALC/EFX native stubs, so calls between destroy and the next `AL.create()` raise `UnsatisfiedLinkError`.
 - **H2** (#4): the client could rebootstrap on transfer instead of waiting for the timeout. Confirmed on 2026-12-27.
 - **H3** (#17): each health poll leaks LWJGL 3 `MemoryStack` space until exhaustion.
