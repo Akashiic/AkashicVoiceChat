@@ -13,14 +13,6 @@ public final class Client57VisualAcousticsSmoke {
         scenario.run(); passed++; System.out.println("PASS " + name);
     }
     public static void main(String[] args) throws Exception {
-        test("open_sky_is_outdoor", () -> check(AcousticClassifier.classify(false,true,1,2)==AcousticProfile.OUTDOOR,"outdoor"));
-        test("covered_compact_space_is_room", () -> check(AcousticClassifier.classify(false,false,5,11)==AcousticProfile.ROOM,"room"));
-        test("large_enclosed_space_is_cave", () -> check(AcousticClassifier.classify(false,false,3,16)==AcousticProfile.CAVE,"cave"));
-        test("unbounded_covered_space_is_cave", () -> check(AcousticClassifier.classify(false,false,0,0)==AcousticProfile.CAVE,"cavern"));
-        test("underwater_overrides_geometry", () -> check(AcousticClassifier.classify(true,true,0,0)==AcousticProfile.UNDERWATER,"water"));        test("invalid_geometry_rejected", () -> {
-            try { AcousticClassifier.classify(false,false,6,1); throw new AssertionError("invalid accepted"); }
-            catch (IllegalArgumentException expected) { }
-        });
         test("remote_talk_indicator_expires_quickly", () -> {
             UUID id = UUID.randomUUID(); TalkCache.clear(); TalkCache.markSpeaking(id);
             check(TalkCache.isSpeaking(id), "not active immediately");

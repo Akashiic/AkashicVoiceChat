@@ -10,9 +10,8 @@ import java.util.Deque;
 
 import org.lwjgl.BufferUtils;
 import org.lwjgl.openal.AL10;
-import org.lwjgl.openal.AL11;
-import org.lwjgl.openal.EFX10;
 
+import dev.akashic.voicechat.client.acoustics.VoicePath;
 import dev.akashic.voicechat.common.codec.AudioFormatSpec;
 
 public final class PlaybackChannel implements AudioPlayback.Channel {
@@ -144,11 +143,9 @@ public final class PlaybackChannel implements AudioPlayback.Channel {
     }
 
     @Override
-    public void setEnvironmentEffects(int auxiliarySlot, int directFilter) {
-        int slot = auxiliarySlot > 0 ? auxiliarySlot : EFX10.AL_EFFECTSLOT_NULL;
-        int filter = directFilter > 0 ? directFilter : EFX10.AL_FILTER_NULL;
-        AL11.alSource3i(sourceId, EFX10.AL_AUXILIARY_SEND_FILTER, slot, 0, EFX10.AL_FILTER_NULL);
-        AL10.alSourcei(sourceId, EFX10.AL_DIRECT_FILTER, filter);
+    public void setAcoustics(VoiceEnvironmentEffects effects, VoicePath path) {
+        if (path != null) effects.route(sourceId, path);
+        else VoiceEnvironmentEffects.unroute(sourceId);
     }
 
     /**

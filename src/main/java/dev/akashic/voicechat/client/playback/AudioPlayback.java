@@ -1,6 +1,8 @@
 package dev.akashic.voicechat.client.playback;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -13,8 +15,9 @@ import org.lwjgl.openal.ALCcontext;
 
 import dev.akashic.voicechat.AkashicVoiceChat;
 import dev.akashic.voicechat.client.MicGate;
-import dev.akashic.voicechat.client.acoustics.AcousticProfile;
-import dev.akashic.voicechat.client.acoustics.AcousticRoutingPolicy;
+import dev.akashic.voicechat.client.acoustics.AcousticScene;
+import dev.akashic.voicechat.client.acoustics.HeardVoice;
+import dev.akashic.voicechat.client.acoustics.VoicePath;
 import dev.akashic.voicechat.client.audio.OpenAlAccess;
 import dev.akashic.voicechat.client.spatial.DistanceCurve;
 import dev.akashic.voicechat.client.spatial.SpatialScene;
@@ -37,7 +40,8 @@ public final class AudioPlayback {
             if (value != 1f) throw new IllegalStateException("Channel lacks voice gain support");
         }
 
-        default void setEnvironmentEffects(int auxiliarySlot, int directFilter) {}
+        /** A null path means the voice has no place in the world (group, radio) and stays untouched. */
+        default void setAcoustics(VoiceEnvironmentEffects effects, VoicePath path) {}
 
         void enqueue(short[] pcm);
 
@@ -94,8 +98,10 @@ public final class AudioPlayback {
     private volatile float referenceDistance = 4f;
     private volatile float listenerGain = 1f;
     private volatile boolean spatial = true;
-    private volatile AcousticProfile acousticProfile = AcousticProfile.OUTDOOR;
-    private AcousticProfile appliedAcousticProfile = AcousticProfile.OUTDOOR;
+    private static final long HEARD_WINDOW_NANOS = 1_000_000_000L;
+    private final Map<UUID, Long> lastHeardNanos = new ConcurrentHashMap<>();
+    private volatile AcousticScene acousticScene = AcousticScene.CLEAN;
+    private AcousticScene appliedAcousticScene = AcousticScene.CLEAN;
     private VoiceEnvironmentEffects environmentEffects;
     private OpenAlOutputHealth outputHealth;
     private long nextOutputHealthPollNanos;
@@ -182,8 +188,22 @@ public final class AudioPlayback {
         this.spatial = spatial;
     }
 
-    public void setAcousticProfile(AcousticProfile profile) {
-        if (profile != null) this.acousticProfile = profile;
+    public void setAcousticScene(AcousticScene scene) {
+        this.acousticScene = java.util.Objects.requireNonNull(scene, "scene");
+    }
+
+    /** Positional voices that played within the last second, at the speaker's mouth. */
+    public List<HeardVoice> heardVoices() {
+        long now = System.nanoTime();
+        lastHeardNanos.values()
+            .removeIf(last -> now - last > HEARD_WINDOW_NANOS);
+        List<HeardVoice> recent = new ArrayList<>();
+        spatialSpeakers().forEach(
+            (speaker, mouth) -> {
+                if (lastHeardNanos.containsKey(speaker))
+                    recent.add(new HeardVoice(speaker, mouth.x(), mouth.y(), mouth.z()));
+            });
+        return recent;
     }
 
     /** Client tick consumes only an aggregate amplitude. No PCM or speaker identity leaves voice. */
@@ -400,26 +420,23 @@ public final class AudioPlayback {
             }
         }
 
-        AcousticProfile requestedProfile = acousticProfile;
+        AcousticScene requestedScene = acousticScene;
         boolean requestedSpatial = spatial;
-        boolean profileChanged = requestedProfile != appliedAcousticProfile;
-        boolean spatialChanged = requestedSpatial != appliedSpatial;
-        boolean profileReady = !profileChanged || environmentEffects == null
-            || !environmentEffects.supported()
-            || environmentEffects.ensureApplied(requestedProfile);
-        AcousticProfile routeProfile = profileReady ? requestedProfile : appliedAcousticProfile;
-        if (spatialChanged || profileChanged || spatialFailureLogged) {
+        boolean sceneChanged = requestedScene != appliedAcousticScene;
+        if (requestedSpatial != appliedSpatial || sceneChanged || spatialFailureLogged) {
             try {
+                boolean sceneReady = environmentEffects == null || !environmentEffects.supported()
+                    || environmentEffects.apply(requestedScene.reverb());
                 for (Map.Entry<UUID, Channel> entry : channels.entrySet()) {
                     VoicePlacement placement = placements.get(entry.getKey());
                     boolean sourceIsSpatial = placement != null && placement.spatial();
                     boolean effectiveSpatial = requestedSpatial && sourceIsSpatial;
                     entry.getValue()
                         .setSpatial(effectiveSpatial);
-                    applyEnvironmentRoute(entry.getValue(), requestedSpatial, sourceIsSpatial, routeProfile);
+                    applyAcoustics(entry.getValue(), entry.getKey(), effectiveSpatial, requestedScene);
                 }
                 appliedSpatial = requestedSpatial;
-                if (profileReady) appliedAcousticProfile = requestedProfile;
+                if (sceneReady) appliedAcousticScene = requestedScene;
                 spatialFailureLogged = false;
             } catch (RuntimeException | LinkageError failure) {
                 if (!spatialFailureLogged) {
@@ -738,7 +755,7 @@ public final class AudioPlayback {
         }
         appliedListenerGain = Float.NaN;
         appliedSpatial = !spatial;
-        appliedAcousticProfile = null;
+        appliedAcousticScene = null;
     }
 
     private void runTask(Runnable task) {
@@ -749,13 +766,10 @@ public final class AudioPlayback {
         }
     }
 
-    private void applyEnvironmentRoute(Channel channel, boolean globalSpatial, boolean sourceIsSpatial,
-        AcousticProfile profile) {
+    private void applyAcoustics(Channel channel, UUID sender, boolean positional, AcousticScene scene) {
         VoiceEnvironmentEffects effects = environmentEffects;
-        boolean supported = effects != null && effects.supported();
-        if (!supported) return;
-        boolean enabled = AcousticRoutingPolicy.effectsEnabled(globalSpatial, sourceIsSpatial, profile, true);
-        channel.setEnvironmentEffects(enabled ? effects.auxiliarySlot() : 0, enabled ? effects.directFilter() : 0);
+        if (effects == null || !effects.supported()) return;
+        channel.setAcoustics(effects, positional ? scene.path(sender) : null);
     }
 
     private void processFrame(PlaybackFrame frame) {
@@ -789,7 +803,8 @@ public final class AudioPlayback {
             place(frame.senderId, ch, System.nanoTime());
         }
         ch.setSpatial(effectiveSpatial);
-        applyEnvironmentRoute(ch, spatial, frame.sourceSpatial, appliedAcousticProfile);
+        applyAcoustics(ch, frame.senderId, effectiveSpatial, acousticScene);
+        if (effectiveSpatial) lastHeardNanos.put(frame.senderId, System.nanoTime());
         if (!acceptSpeakerState(frame)) {
             closeChannel(frame.senderId);
             droppedFrames.incrementAndGet();
@@ -822,8 +837,8 @@ public final class AudioPlayback {
     private void initOpenAlBindings() {
         if (environmentEffects != null) environmentEffects.close();
         environmentEffects = VoiceEnvironmentEffects.create();
-        if (environmentEffects.supported()) environmentEffects.apply(acousticProfile);
-        appliedAcousticProfile = acousticProfile;
+        // Reconcile applies the current scene on the next cycle.
+        appliedAcousticScene = null;
         appliedListenerGain = listenerGain;
         appliedSpatial = spatial;
         gainFailureLogged = false;

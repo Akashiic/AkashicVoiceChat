@@ -1,8 +1,10 @@
 package dev.akashic.voicechat.client.playback;
 
 import org.lwjgl.openal.AL;
+import org.lwjgl.openal.AL10;
 
-import dev.akashic.voicechat.client.acoustics.AcousticProfile;
+import dev.akashic.voicechat.client.acoustics.VoicePath;
+import dev.akashic.voicechat.client.acoustics.VoiceReverb;
 
 /** Opens an isolated OpenAL context; never starts Minecraft or microphone capture. */
 public final class OpenAlEfxSmoke {
@@ -18,15 +20,20 @@ public final class OpenAlEfxSmoke {
             effects = VoiceEnvironmentEffects.create();
             System.out.println("EFX_SUPPORTED=" + effects.supported());
             if (effects.supported()) {
-                for (AcousticProfile profile : AcousticProfile.values()) {
-                    if (!effects.apply(profile) && profile != AcousticProfile.OUTDOOR) {
-                        throw new AssertionError("Profile not applied: " + profile);
-                    }
-                }
                 channel = new PlaybackChannel();
-                channel.setEnvironmentEffects(effects.auxiliarySlot(), effects.directFilter());
                 channel.setSpatial(true);
                 channel.setPosition(2f, 1f, -3f);
+                VoicePath[] paths = { VoicePath.CLEAR, new VoicePath(0.6f, 0.3f, 0.2f), new VoicePath(0.85f, 0.25f, 0f),
+                    null };
+                for (float decay = 0.6f; decay <= 2.6f; decay += 0.2f) {
+                    VoiceReverb reverb = new VoiceReverb(0.15f, decay, 0.7f);
+                    if (!effects.apply(reverb)) throw new AssertionError("Reverb not applied: " + reverb);
+                    for (VoicePath path : paths) channel.setAcoustics(effects, path);
+                }
+                if (!effects.apply(VoiceReverb.DRY)) throw new AssertionError("Could not return to dry");
+                channel.setAcoustics(effects, VoicePath.CLEAR);
+                int error = AL10.alGetError();
+                if (error != AL10.AL_NO_ERROR) throw new AssertionError("OpenAL error " + error);
                 channel.close();
                 channel = null;
             }
