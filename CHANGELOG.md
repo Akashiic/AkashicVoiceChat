@@ -49,6 +49,7 @@ Full audit of client, server, network, groups, configuration, screens and Gatewa
 - Voice-server timeouts around backend transfers in direct mode (#4); hot-plug recovery events in ordinary sessions (#5).
 - Shared version label across RC builds (#2).
 - Android device runs: no capture backend could open a microphone (#18); RC7 output-health poll can kill the playback thread on an LWJGL 3 runtime (`MemoryStack` overflow) (#17).
+- Closed on 2026-12-27: #7 (code audit, the playback buffer pool is bounded) and #15 (CI builds and tests committed source).
 
 ## [RC7] — 2026-09-17 — `AV-PREMIUM-HARDENING-RC7-20260917-58` — `c0f9d86c…`
 Installed in the Technic client. Automated gates PASS; live gates open.
