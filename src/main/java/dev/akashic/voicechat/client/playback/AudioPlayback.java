@@ -57,8 +57,8 @@ public final class AudioPlayback {
     private final ChannelFactory channelFactory;
     private final Map<UUID, Long> channelEpochs = new HashMap<>();
     private final Map<UUID, Object> channelSpeakerTokens = new HashMap<>();
-    private final SpeakerControls speakerControls = new SpeakerControls();
-    private SpeakerControls.Snapshot appliedSpeakers = speakerControls.snapshot();
+    private final SpeakerControls speakerControls;
+    private SpeakerControls.Snapshot appliedSpeakers;
 
     private static final long SUCCESSOR_PAUSE_NANOS = 500_000_000L;
     private static final int MAX_PENDING_TASKS = 64;
@@ -130,10 +130,16 @@ public final class AudioPlayback {
     private boolean placementFailureLogged;
 
     private AudioPlayback() {
-        this(PlaybackChannel::new);
+        this(PlaybackChannel::new, new SpeakerControls(SpeakerPreferences.shared()));
     }
 
     AudioPlayback(ChannelFactory channelFactory) {
+        this(channelFactory, new SpeakerControls());
+    }
+
+    private AudioPlayback(ChannelFactory channelFactory, SpeakerControls speakerControls) {
+        this.speakerControls = speakerControls;
+        this.appliedSpeakers = speakerControls.snapshot();
         this.channelFactory = java.util.Objects.requireNonNull(channelFactory, "channelFactory");
         for (int i = 0; i < FRAME_POOL_SIZE; i++) {
             freeFrames.add(new PlaybackFrame());

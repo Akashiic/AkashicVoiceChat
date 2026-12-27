@@ -25,6 +25,8 @@ expected_natives = {
     "natives/win-x86_64/opus_jni_rust.dll",
 }
 required_notices = {
+    "META-INF/licenses/rnnoise/COPYING",
+    "META-INF/licenses/rnnoise/PROVENANCE.txt",
     "META-INF/licenses/Concentus-LICENSE.txt",
     "META-INF/licenses/native-opus/THIRD-PARTY.txt",
     "META-INF/licenses/native-opus/LICENSE-PROVENANCE.txt",

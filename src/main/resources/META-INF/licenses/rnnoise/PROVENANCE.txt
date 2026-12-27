@@ -1,0 +1,9 @@
+RNNoise 0.2, Xiph.Org Foundation and others, BSD-3-Clause (COPYING in this directory).
+Source: https://gitlab.xiph.org/xiph/rnnoise
+
+dev/akashic/voicechat/client/audio/enhance/{NoiseSuppressor,PitchTracker,RnnModel,Spectrum}
+    A Java port of the algorithm. No native library is included.
+assets/akashicvoicechat/audio/rnnoise.bin
+    The trained network (table "rnnoise_arrays"), taken without change to the values from librnnoise.so
+    of the package pyrnnoise 0.4.6 on PyPI with tools/rnnoise/export_weights.py of the repository.
+    SHA-256 95b4c580b90226fc51f86a63b64242e37588c748d0551efc810fd8f3d93dd700

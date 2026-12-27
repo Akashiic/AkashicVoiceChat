@@ -12,7 +12,19 @@ akashicvoicechat.gui.hub.group=Group
 akashicvoicechat.gui.set.title=Voice Chat Settings
 akashicvoicechat.gui.set.volume=Voice chat volume
 akashicvoicechat.gui.set.micAmp=Microphone amplification
-akashicvoicechat.gui.set.noise=High-pass filter
+akashicvoicechat.gui.set.noiseReduction=Noise reduction
+akashicvoicechat.gui.set.autoGain=Automatic gain
+akashicvoicechat.gui.set.automatic=automatic
+akashicvoicechat.gui.micTest.listening=You hear yourself as others hear you
+akashicvoicechat.gui.micTest.waiting=Speak normally for a few seconds
+akashicvoicechat.gui.micTest.clipping=Too loud: turn the microphone down in your system
+akashicvoicechat.gui.micTest.below_threshold=Your voice does not open the mic: lower the threshold
+akashicvoicechat.gui.micTest.too_quiet=Too quiet: get closer or raise it in your system
+akashicvoicechat.gui.micTest.noisy=There is background noise: turn on noise reduction
+akashicvoicechat.gui.micTest.good=Great: others hear you clearly
+akashicvoicechat.gui.micTest.failed=The microphone did not open: choose another one
+akashicvoicechat.gui.micTest.headset=Use a headset to avoid feedback
+akashicvoicechat.gui.micTest.howl=Feedback: sound paused. Use a headset, test again
 akashicvoicechat.gui.set.activation=Activation type
 akashicvoicechat.gui.set.threshold=Voice activation threshold
 akashicvoicechat.gui.set.enableMicTest=Enable microphone testing
@@ -67,10 +79,10 @@ akashicvoicechat.gui.muted=Muted
 akashicvoicechat.gui.unmuted=Unmuted
 akashicvoicechat.gui.volume=Volume
 
-# Session-local individual listening controls
+# Individual listening controls
 akashicvoicechat.gui.hub.players=Player voices
 akashicvoicechat.gui.speakers.title=Individual voices
-akashicvoicechat.gui.speakers.session=Relative voice volume; this session only
+akashicvoicechat.gui.speakers.session=Relative voice volume; remembered
 akashicvoicechat.gui.speakers.search=Search by name or UUID
 akashicvoicechat.gui.speakers.empty=No heard speakers in this list
 akashicvoicechat.gui.speakers.offline=Voice playback is unavailable
@@ -94,7 +106,7 @@ akashicvoicechat.gui.quality.apply=Applied on the next encoded voice frame
 akashicvoicechat.gui.quality.format=48 kHz mono | 20 ms | variable bitrate
 akashicvoicechat.gui.quality.filter=High-pass filter
 akashicvoicechat.gui.quality.filterHelp=Reduces DC and low-frequency rumble
-akashicvoicechat.gui.quality.notDenoiser=Not a general noise remover or RNNoise
+akashicvoicechat.gui.quality.notDenoiser=For fans and keyboards: Noise reduction, in the settings
 akashicvoicechat.gui.quality.saveFailed=Changed in memory; saving failed
 akashicvoicechat.gui.quality.small=Increase window size or reduce GUI scale
 

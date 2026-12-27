@@ -18,7 +18,7 @@ import dev.akashic.voicechat.client.playback.SpeakerControls;
 import dev.akashic.voicechat.common.groups.GroupSnapshot;
 import dev.akashic.voicechat.common.groups.RosterEntry;
 
-/** Session-local listening controls. No server packet or native audio call originates in this screen. */
+/** Listening controls, remembered between sessions. No server packet or native audio call originates in this screen. */
 public final class GuiSpeakerControls extends JadeScreen {
 
     private static final int PREVIOUS = 100, NEXT = 101, DOWN = 102, UP = 103;

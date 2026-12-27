@@ -7,6 +7,8 @@ import net.minecraft.client.resources.I18n;
 import dev.akashic.voicechat.client.MicGate;
 import dev.akashic.voicechat.client.acoustics.AcousticIntensity;
 import dev.akashic.voicechat.client.audio.MicLevelMonitor;
+import dev.akashic.voicechat.client.audio.enhance.MicEnhancer;
+import dev.akashic.voicechat.client.audio.enhance.MicVerdict;
 import dev.akashic.voicechat.client.gui.widget.IconButton;
 import dev.akashic.voicechat.client.gui.widget.IconRenderer.Icon;
 import dev.akashic.voicechat.client.gui.widget.LevelMeterWidget;
@@ -30,6 +32,7 @@ public class GuiVoiceChatSettings extends JadeScreen {
 
     private static final int BTN_THEME = 107;
     private static final int BTN_AMBIENCE = 108;
+    private static final int BTN_AUTO_GAIN = 109;
     private final GuiScreen parent;
 
     public GuiVoiceChatSettings() {
@@ -47,6 +50,9 @@ public class GuiVoiceChatSettings extends JadeScreen {
     private GuiButton activationBtn;
     private GuiButton testMicBtn;
     private GuiButton audio3dBtn;
+    private GuiButton autoGainBtn;
+    private int diagnosisY;
+    private int diagnosisLines;
 
     private boolean micTesting;
     private MicLevelMonitor monitor;
@@ -60,7 +66,10 @@ public class GuiVoiceChatSettings extends JadeScreen {
     public void initGui() {
         buttonList.clear();
         int cx = width / 2;
-        int rowH = Math.max(14, (menuHeight() - 79) / 9);
+        // The microphone test explains itself in two lines, or in less where the window is small.
+        int spare = menuHeight() - 94;
+        diagnosisLines = Math.clamp((spare - 8 * 14) / 10, 0, 2);
+        int rowH = Math.max(14, (spare - 10 * diagnosisLines) / 8);
         int rowY = top() + 34;
         int btnW = Math.min(344, width - 36);
 
@@ -93,13 +102,14 @@ public class GuiVoiceChatSettings extends JadeScreen {
         int halfW = (btnW - 4) / 2;
         noiseBtn = new IconButton(BTN_NOISE, cx - btnW / 2, rowY, halfW, rowH, noiseLabel());
         buttonList.add(noiseBtn);
-        audio3dBtn = new IconButton(BTN_3D_AUDIO, cx - btnW / 2 + halfW + 4, rowY, halfW, rowH, audio3dLabel());
-        buttonList.add(audio3dBtn);
+        autoGainBtn = new IconButton(BTN_AUTO_GAIN, cx - btnW / 2 + halfW + 4, rowY, halfW, rowH, autoGainLabel());
+        buttonList.add(autoGainBtn);
         rowY += rowH + 3;
 
         activationBtn = new IconButton(BTN_ACTIVATION, cx - btnW / 2, rowY, halfW, rowH, activationLabel());
         buttonList.add(activationBtn);
-        buttonList.add(new IconButton(BTN_AMBIENCE, cx - btnW / 2 + halfW + 4, rowY, halfW, rowH, ambienceLabel()));
+        audio3dBtn = new IconButton(BTN_3D_AUDIO, cx - btnW / 2 + halfW + 4, rowY, halfW, rowH, audio3dLabel());
+        buttonList.add(audio3dBtn);
         rowY += rowH + 3;
 
         thresholdSlider = new ThresholdSlider(3, cx - btnW / 2, rowY, btnW, rowH, AkashicVoiceChatConfig.thresholdDb());
@@ -108,7 +118,8 @@ public class GuiVoiceChatSettings extends JadeScreen {
 
         testMicBtn = new IconButton(BTN_TEST_MIC, cx - btnW / 2, rowY, btnW, rowH, Icon.MIC, testMicLabel());
         buttonList.add(testMicBtn);
-        rowY += rowH + 3;
+        diagnosisY = rowY + rowH + 3;
+        rowY += rowH + 3 + 10 * diagnosisLines;
 
         buttonList.add(
             new IconButton(
@@ -127,7 +138,9 @@ public class GuiVoiceChatSettings extends JadeScreen {
                 rowH,
                 I18n.format("akashicvoicechat.gui.set.selectSpeaker")));
         rowY += rowH + 3;
-        buttonList.add(new IconButton(BTN_THEME, cx - btnW / 2, rowY, btnW, rowH, Icon.SETTINGS, themeLabel()));
+        buttonList.add(new IconButton(BTN_AMBIENCE, cx - btnW / 2, rowY, halfW, rowH, ambienceLabel()));
+        buttonList.add(new IconButton(BTN_THEME, cx - btnW / 2 + halfW + 4, rowY, halfW, rowH, themeLabel()));
+        showGain();
 
         buttonList.add(
             new IconButton(BTN_DONE, cx - 50, bottom() - 32, 100, 20, I18n.format("akashicvoicechat.gui.done"))
@@ -139,8 +152,25 @@ public class GuiVoiceChatSettings extends JadeScreen {
     }
 
     private String noiseLabel() {
-        return I18n.format("akashicvoicechat.gui.set.noise") + ": "
-            + I18n.format(AkashicVoiceChatConfig.noiseSuppression() ? "options.on" : "options.off");
+        return I18n.format("akashicvoicechat.gui.set.noiseReduction") + ": "
+            + I18n.format(AkashicVoiceChatConfig.noiseReduction() ? "options.on" : "options.off");
+    }
+
+    private String autoGainLabel() {
+        return I18n.format("akashicvoicechat.gui.set.autoGain") + ": "
+            + I18n.format(AkashicVoiceChatConfig.automaticGain() ? "options.on" : "options.off");
+    }
+
+    /** Automatic gain takes over the microphone slider, and the test shows what it is doing. */
+    private void showGain() {
+        if (!AkashicVoiceChatConfig.automaticGain()) {
+            micAmpSlider.hold(null);
+            return;
+        }
+        String state = I18n.format("akashicvoicechat.gui.set.automatic");
+        MicEnhancer.Report report = monitor != null ? monitor.report() : null;
+        if (report != null && report.listening()) state += String.format(" (%+d dB)", Math.round(report.gainDb()));
+        micAmpSlider.hold(state);
     }
 
     private String activationLabel() {
@@ -192,9 +222,14 @@ public class GuiVoiceChatSettings extends JadeScreen {
                 btn.displayString = ambienceLabel();
                 break;
             case BTN_NOISE:
-                AkashicVoiceChatConfig.setNoiseSuppression(!AkashicVoiceChatConfig.noiseSuppression());
+                AkashicVoiceChatConfig.setNoiseReduction(!AkashicVoiceChatConfig.noiseReduction());
                 AkashicVoiceChatConfig.save();
                 noiseBtn.displayString = noiseLabel();
+                break;
+            case BTN_AUTO_GAIN:
+                AkashicVoiceChatConfig.setAutomaticGain(!AkashicVoiceChatConfig.automaticGain());
+                AkashicVoiceChatConfig.save();
+                autoGainBtn.displayString = autoGainLabel();
                 break;
             case BTN_ACTIVATION: {
                 String cur = AkashicVoiceChatConfig.activationMode();
@@ -267,7 +302,7 @@ public class GuiVoiceChatSettings extends JadeScreen {
 
     private void startMonitor() {
         stopMonitor();
-        // loopback=true so the user actually hears their mic during testing
+        // With loopback the player hears what the others would hear.
         monitor = new MicLevelMonitor(AkashicVoiceChatConfig.selectedMicDevice(), true);
         monitor.start();
     }
@@ -306,7 +341,9 @@ public class GuiVoiceChatSettings extends JadeScreen {
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         sheet(I18n.format("akashicvoicechat.gui.set.title"), Icon.SETTINGS, 374);
 
+        showGain();
         super.drawScreen(mouseX, mouseY, partialTicks);
+        if (micTesting && monitor != null) drawDiagnosis();
 
         // Live level overlay drawn AFTER the buttons so it sits on top of the slider track.
         // Anchored just below the threshold slider for visibility.
@@ -318,5 +355,28 @@ public class GuiVoiceChatSettings extends JadeScreen {
             LevelMeterWidget bar = new LevelMeterWidget(barX, barY, barW, barH);
             bar.draw(monitor.latestRms());
         }
+    }
+
+    private void drawDiagnosis() {
+        if (diagnosisLines == 0) return;
+        MicVerdict verdict = monitor.verdict();
+        String state = monitor.error() != null ? "failed" : verdict == null ? "listening" : verdict.key();
+        int color = verdict == MicVerdict.GOOD ? 0xFF84EFB9
+            : monitor.error() == null && (verdict == null || verdict == MicVerdict.WAITING) ? 0xFFC6DFDA : 0xFFFFC66D;
+        String hint = monitor.howled() ? "howl" : "headset";
+        int room = thresholdSlider.width;
+        drawCenteredString(
+            fontRendererObj,
+            fontRendererObj.trimStringToWidth(I18n.format("akashicvoicechat.gui.micTest." + state), room),
+            width / 2,
+            diagnosisY,
+            color);
+        if (diagnosisLines == 1) return;
+        drawCenteredString(
+            fontRendererObj,
+            fontRendererObj.trimStringToWidth(I18n.format("akashicvoicechat.gui.micTest." + hint), room),
+            width / 2,
+            diagnosisY + 10,
+            monitor.howled() ? 0xFFFF7777 : 0xFFB2CDCB);
     }
 }

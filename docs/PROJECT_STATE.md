@@ -8,7 +8,7 @@ This is the single source of truth for continuation decisions. Where it disagree
 
 Akashiic approved [Jade, sketch 06](design/jade-06.png) as the official design reference for the AkashicVoiceChat menu. Preserve its dark block panels, jade accents, group controls on the left, individual voice controls on the right and quick actions below. Akashiic selected [Brisa 02](design/brisa.svg) as the default icon set and [Gelo 07](design/gelo.svg) as the optional solid set.
 
-The Forge implementation reads the local `client.iconTheme` preference (`brisa` or `gelo`) for the menu, HUD and speaking indicator. The hub shows up to three heard speakers and keeps search, paging and reset under All. Individual volume and mute remain session-local. Master volume persists. The accepted design and headless checks still require in-game verification of rendering and input.
+The Forge implementation reads the local `client.iconTheme` preference (`brisa` or `gelo`) for the menu, HUD and speaking indicator. The hub shows up to three heard speakers and keeps search, paging and reset under All. Individual volume and mute are kept in `config/akashicvoicechat-players.txt`. Master volume persists. The accepted design and headless checks still require in-game verification of rendering and input.
 
 The editable SVG sheets use the row order of `IconRenderer.Icon`. Export each sheet as a 512 × 512 transparent PNG with 256 × 256 and 128 × 128 variants under `src/main/resources/assets/akashicvoicechat/textures/gui/` and keep its texture metadata. Export the separate `jade.svg` gem at 128 × 128. Run `tools/qa/JadeThemeSmoke.java` on the Forge development classpath to check the icon states, preference round trip, layout and drag behavior.
 
@@ -45,6 +45,11 @@ The direction and loudness of proximity voices were rewritten: per-frame head po
 - `SpeechGate` gives voice activation a tail, 6 dB of hysteresis and a pre-roll; `MicGate` gives the physical push-to-talk key a release tail.
 - `/avstats` shows the counters. Use it to grade stutter reports.
 - AUTOMATED only: all QA programs pass on Java 21 (OpenAL ones on LWJGL 3 with a null device). No session with players; the delays are design values, not tuned by ear. The pre-roll has a unit test but no end-to-end capture test.
+
+## Microphone quality (2026-12-27)
+
+- Noise reduction (RNNoise 0.2 ported to Java, no native library), automatic gain in front of the existing limiter, a microphone test that plays the processed voice, and volume and mute per player that survive the session. Contract, defaults and measurements: [`MICROPHONE.md`](MICROPHONE.md).
+- AUTOMATED only: `MicEnhancerSmoke`, `MicTestLoopSmoke`, `SpeakerPreferencesSmoke`, new cases in `ConfigCompatibilitySmoke`, and a comparison of the port with the C library. No real microphone and no session with players.
 
 ## 1. Evidence grading used throughout
 
@@ -85,7 +90,7 @@ Status words follow `docs/ROADMAP_STATUS_20260917.md`: DONE (implemented and gat
 | Capture (JavaSound / OpenAL Capture, recovery, retry) | QUALIFIED | AUTOMATED + LIVE-OBSERVED (OpenAL Capture, 203 mic starts) |
 | Jitter / PLC / reorder | QUALIFIED | AUTOMATED (16,000 frame positions under loss/reorder) |
 | In-band Opus FEC | DEFERRED-VNEXT | not claimed |
-| AGC / limiter | CONDITIONAL | no AGC. A limiter acts only on the microphone gain that the player sets above 1 (AUTOMATED); the listening test of G3 is still open |
+| Noise reduction / AGC / limiter | AUTOMATED | on by default, can be switched off, a chosen gain is kept; see [`MICROPHONE.md`](MICROPHONE.md). The listening test of G3 is still open |
 | Speaker panel, quality presets, live bitrate, touch PTT | DONE | AUTOMATED (touch needs real device) |
 | Environmental acoustics ([measured room reverb, water, walls](ENVIRONMENTAL_ACOUSTICS.md); replaces the RC7 OUTDOOR/ROOM/CAVE/UNDERWATER presets) | DONE (automated) | AUTOMATED; not heard in game yet. **Field logs show EFX probe failures after sound reload** (issue register #3) |
 | Talking nametag suffix, raw PTT path | DONE (automated) | AUTOMATED |
@@ -113,7 +118,7 @@ Live gates (each has a tracking issue):
 
 1. Controlled backend **process** restart with recovery proof (CLIENT60/61 prove lifecycle and route recovery, not a commanded restart).
 2. Two real clients over WAN with audible bidirectional speech, including a cross-backend route.
-3. Physical acoustic review (clipping, echo, pumping, intelligibility) and an explicit AGC/limiter decision.
+3. Physical acoustic review (clipping, echo, pumping, intelligibility) with the noise reduction, automatic gain and limiter of `MICROPHONE.md`.
 4. Real Pojav + Amethyst device pass: capture, playback, touch PTT, focus/background, thermal, battery.
 5. Controlled production canary with rollback ready and operator/player acceptance.
 6. Premium extras: AirPods/headset unplug-replug during live voice; outdoor/room/cave/underwater listening; nametag and PTT visual acceptance.
@@ -124,7 +129,7 @@ Carried-over items from `CONTINUITY.md` that should be re-verified rather than a
 
 ## 6. Not claimed
 
-Stable release; production readiness; zero defects; audible two-client speech; acoustic quality; mobile support; FEC; AGC; guaranteed performance; independent external review.
+Stable release; production readiness; zero defects; audible two-client speech; acoustic quality; mobile support; FEC; AGC by ear; guaranteed performance; independent external review.
 
 ## 7. How to keep this file true
 

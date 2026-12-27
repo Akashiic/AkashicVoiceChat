@@ -28,6 +28,8 @@ Full audit of client, server, network, groups, configuration, screens and Gatewa
 - The missing `modern_fonts.json` that NecroTempus reported on every launch (#6).
 
 ### Changed
+- Volume and mute of other players are kept between sessions, in `config/akashicvoicechat-players.txt`.
+- The first settings screen has noise reduction and automatic gain. The old high-pass filter (`noiseSuppression`, unchanged) is under Quality.
 - The mod is Java 21 (class major 65) and no longer loads on Java 8. TEOF 7.9 already refuses to start on anything older. Wire protocol, channel, permissions and configuration are unchanged, so old and new clients and servers still talk to each other. Evidence: BUILD + AUTOMATED (58 of 58 QA programs on Java 21, the OpenAL ones on LWJGL 3.4.3 with lwjgl3ify 3.1.2). In game: to be checked.
 - `captureBackend=auto` finds a microphone by itself: the selected one, the system default (JavaSound, then OpenAL), then other real devices. It follows devices as they are plugged in and returns to the selected one. It never picks Stereo Mix or an audio cable by name, and it ignores the system default when nothing else exists. A computer that has other devices and still uses one of them as its default keeps that default. `captureBackend=javasound` searches the same way without OpenAL. Modpacks should ship `selectedMicMixer` empty. See [audio recovery](docs/AUDIO_RECOVERY.md).
 - Jade now covers all ten voice submenus. Brisa and Gelo icons scale up to 128 × 128 pixels per icon. Push-to-talk defaults to X and preserves saved bindings.
@@ -35,6 +37,9 @@ Full audit of client, server, network, groups, configuration, screens and Gatewa
 - AkashicVoiceChat now uses `dev.akashic.voicechat`, branded packets and JARs, new plugin IDs, and a shared channel and authentication namespace. Follow the [migration guide](docs/MIGRATION.md) for the coordinated upgrade.
 
 ### Added
+- Noise reduction for the microphone (`client.noiseReduction`, on by default): RNNoise 0.2 ported to Java, without a native library. Clean microphones keep their sound. Adds 20 ms of delay and about 2.8 MB to the JAR. Evidence: AUTOMATED; in game: to be checked. See [microphone](docs/MICROPHONE.md).
+- Automatic gain (`client.automaticGain`) in front of the limiter. On by default, but off where the file already has a `microphoneAmplification` other than 1.0.
+- The microphone test plays your voice as others hear it, after the processing and the codec, says what is wrong with it, and stops on feedback.
 - Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - `client.distanceCurve`: `natural` (default, the loudness by distance the mod always had) or `clear` (distant speech stays louder).
 - `/avstats`, a client command with playback counters in total and per talker: frames played, concealed, late, dropped to catch up, duplicates, resyncs, interruptions, buffer and jitter.

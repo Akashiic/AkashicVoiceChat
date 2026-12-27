@@ -20,7 +20,7 @@ Start with [`PROJECT_STATE.md`](PROJECT_STATE.md). Everything else is either a d
 
 ## Engineering contracts (authored by the project)
 
-[`SPATIAL_VOICE.md`](SPATIAL_VOICE.md) · [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`AUDIT.md`](AUDIT.md) · [`ROADMAP.md`](ROADMAP.md) · [`ROADMAP_STATUS_20260917.md`](ROADMAP_STATUS_20260917.md) · [`CONTINUITY.md`](CONTINUITY.md) · [`PERFORMANCE.md`](PERFORMANCE.md) · [`ADDON_API.md`](ADDON_API.md) · [`RADIO.md`](RADIO.md)
+[`SPATIAL_VOICE.md`](SPATIAL_VOICE.md) · [`MICROPHONE.md`](MICROPHONE.md) · [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`AUDIT.md`](AUDIT.md) · [`ROADMAP.md`](ROADMAP.md) · [`ROADMAP_STATUS_20260917.md`](ROADMAP_STATUS_20260917.md) · [`CONTINUITY.md`](CONTINUITY.md) · [`PERFORMANCE.md`](PERFORMANCE.md) · [`ADDON_API.md`](ADDON_API.md) · [`RADIO.md`](RADIO.md)
 
 ## Historical records (not maintained; kept for traceability)
 

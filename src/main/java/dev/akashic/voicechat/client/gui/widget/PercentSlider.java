@@ -29,6 +29,13 @@ public class PercentSlider extends JadeSlider {
         displayString = render();
     }
 
+    /** Shows {@code state} in place of the percentage and holds the slider still, or lets go of it with null. */
+    public void hold(String state) {
+        enabled = state == null;
+        if (state != null) dragging = false;
+        displayString = state == null ? render() : I18n.format(labelKey) + ": " + state;
+    }
+
     private double clamp(double v) {
         return Math.max(min, Math.min(max, v));
     }

@@ -2,11 +2,11 @@ package dev.akashic.voicechat.client;
 
 import dev.akashic.voicechat.AkashicVoiceChat;
 import dev.akashic.voicechat.api.AkashicVoiceChatClientHooks;
-import dev.akashic.voicechat.client.audio.MicGain;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureBackends;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureDevice;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureException;
 import dev.akashic.voicechat.client.audio.capture.MicCaptureSession;
+import dev.akashic.voicechat.client.audio.enhance.MicEnhancer;
 import dev.akashic.voicechat.common.codec.AudioFormatSpec;
 import dev.akashic.voicechat.common.codec.OpusCodecFactory;
 import dev.akashic.voicechat.common.codec.OpusEncoder;
@@ -32,6 +32,7 @@ public final class MicCapture {
     private final String deviceId;
     private volatile MicCaptureSession session;
     private Thread thread;
+    private volatile String deviceName = "";
     private volatile boolean playerChoice = true;
     private volatile long startedNanos;
     private volatile long lastSampleNanos;
@@ -65,6 +66,7 @@ public final class MicCapture {
             }
             throw failure;
         }
+        deviceName = opened.description();
         playerChoice = opened.isPlayerChoice();
         startedNanos = System.nanoTime();
         lastSampleNanos = startedNanos;
@@ -131,8 +133,7 @@ public final class MicCapture {
             byte[] pcmBytes = new byte[AudioFormatSpec.FRAME_BYTES_PCM_S16];
             short[] pcm = new short[AudioFormatSpec.FRAME_SAMPLES];
             byte[] opusOut = new byte[AudioFormatSpec.MAX_OPUS_PAYLOAD];
-            double[] highPassState = new double[2];
-            MicGain gain = new MicGain();
+            MicEnhancer enhancer = new MicEnhancer(deviceName);
             int sequence = 0;
             SpeechGate speech = new SpeechGate(
                 frames(AkashicVoiceChatConfig.voicePreRollMillis()),
@@ -159,10 +160,12 @@ public final class MicCapture {
                     int hi = pcmBytes[i * 2 + 1];
                     pcm[i] = (short) ((hi << 8) | lo);
                 }
-                // Rumble goes first, so that it does not use up the room the gain needs.
-                if (AkashicVoiceChatConfig.noiseSuppression()) applyHighPass(pcm, highPassState);
-                gain.apply(pcm, AkashicVoiceChatConfig.micAmplification());
-                int count = framesToSend(speech, pcm, authorization);
+                double loudness = enhancer.process(
+                    pcm,
+                    MicGate.permitsCapture(authorization),
+                    authorization,
+                    MicEnhancer.Settings.configured(false));
+                int count = framesToSend(speech, pcm, loudness, authorization);
                 AkashicVoiceChatClientHooks.dispatchMicFrame(pcm, AudioFormatSpec.SAMPLE_RATE, count > 0);
                 // More than one frame only when voice activation opens: the pre-roll goes out first, in order.
                 for (int i = 0; i < count; i++) {
@@ -191,34 +194,17 @@ public final class MicCapture {
         }
     }
 
-    private static int framesToSend(SpeechGate speech, short[] pcm, MicGate.TransmissionState authorization) {
+    private static int framesToSend(SpeechGate speech, short[] pcm, double loudness,
+        MicGate.TransmissionState authorization) {
         if (MicGate.mode() != MicGate.Mode.VOICE) return MicGate.shouldTransmit(pcm, authorization) ? 1 : 0;
         if (!MicGate.permitsCapture(authorization)) {
             speech.reset();
             return 0;
         }
-        return speech.offer(pcm, MicGate.computeRms(pcm), AkashicVoiceChatConfig.thresholdRms(), authorization);
+        return speech.offer(pcm, loudness, AkashicVoiceChatConfig.thresholdRms(), authorization);
     }
 
     private static int frames(int millis) {
         return (millis + AudioFormatSpec.FRAME_DURATION_MS - 1) / AudioFormatSpec.FRAME_DURATION_MS;
-    }
-
-    /**
-     * Single-pole high-pass at ~120 Hz. Removes DC bias and low-frequency rumble — the
-     * cheap-but-noticeable kind of "noise suppression". Not RNNoise.
-     */
-    private static void applyHighPass(short[] pcm, double[] state) {
-        final double a = 0.985;
-        for (int i = 0; i < pcm.length; i++) {
-            double x = pcm[i];
-            double y = a * (state[1] + x - state[0]);
-            state[0] = x;
-            state[1] = y;
-            int iy = (int) Math.round(y);
-            if (iy > Short.MAX_VALUE) iy = Short.MAX_VALUE;
-            else if (iy < Short.MIN_VALUE) iy = Short.MIN_VALUE;
-            pcm[i] = (short) iy;
-        }
     }
 }

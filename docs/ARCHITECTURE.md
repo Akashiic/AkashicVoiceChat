@@ -40,7 +40,7 @@ GTNHLib, Angelica, Hodgepodge, UniMixins, GeckoLib or other modpack-specific lib
 
 ## Audio pipeline
 
-Capture -> DC/high-pass -> optional gate/denoise/AGC -> limiter -> Opus encoder -> encrypted UDP.
+Capture -> optional high-pass -> noise reduction -> gain/AGC -> limiter -> voice activation -> Opus encoder -> encrypted UDP.
 Encrypted UDP -> authenticate/replay check -> per-speaker jitter buffer and playout clock -> Opus decoder/PLC -> OpenAL spatial playback.
 
 The first implementation keeps DSP deliberately small and measurable. A filter is not accepted merely because
