@@ -22,8 +22,8 @@ public record VoiceReverb(float level, float decay, float highRatio) {
     }
 
     /**
-     * Decides whether a space deserves reverb. All three must hold: it is closed, it is large, and it rings. Missing any
-     * of them leaves the voice untouched, so trees, porches, houses, tunnels and streets stay dry.
+     * Decides whether a space deserves reverb. All three must hold: it is closed, it is large, and it rings. Missing
+     * any of them leaves the voice untouched, so trees, porches, houses, tunnels and streets stay dry.
      */
     public static VoiceReverb of(RoomEstimate room, AcousticIntensity intensity) {
         double closed = 1 - ramp(room.openness(), 0.02, 0.08);

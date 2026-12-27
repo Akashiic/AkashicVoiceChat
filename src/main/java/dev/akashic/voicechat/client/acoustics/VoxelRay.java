@@ -12,7 +12,9 @@ final class VoxelRay {
     /** Face crossed by the last step: 0 = x, 1 = y, 2 = z. */
     int axis;
 
-    /** Visits blocks until the visitor returns false or maxDistance is passed. Returns true if the visitor stopped it. */
+    /**
+     * Visits blocks until the visitor returns false or maxDistance is passed. Returns true if the visitor stopped it.
+     */
     boolean walk(double ox, double oy, double oz, double dx, double dy, double dz, double maxDistance,
         Visitor visitor) {
         int x = floor(ox);

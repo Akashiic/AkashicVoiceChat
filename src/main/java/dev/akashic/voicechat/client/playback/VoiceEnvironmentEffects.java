@@ -118,8 +118,8 @@ final class VoiceEnvironmentEffects {
             return true;
         } catch (RuntimeException | LinkageError failure) {
             // The audio worker retries on every cycle, so say it once.
-            if (!failureLogged) AkashicVoiceChat.LOG
-                .warn("Voice reverb update failed; retrying with the previous one active", failure);
+            if (!failureLogged)
+                AkashicVoiceChat.LOG.warn("Voice reverb update failed; retrying with the previous one active", failure);
             failureLogged = true;
             return false;
         }
@@ -130,7 +130,9 @@ final class VoiceEnvironmentEffects {
         return reverb.dry() ? 0f : (float) Math.min(1, Math.sqrt(reverb.level()) * TAIL_GAIN);
     }
 
-    /** Applies muffling and the reverb send to one source. OpenAL copies filter values, so one filter serves them all. */
+    /**
+     * Applies muffling and the reverb send to one source. OpenAL copies filter values, so one filter serves them all.
+     */
     void route(int sourceId, VoicePath path) {
         if (!supported) return;
         AL10.alSourcei(sourceId, EFX10.AL_DIRECT_FILTER, filter(path.gain(), path.gainHigh()));
@@ -148,12 +150,7 @@ final class VoiceEnvironmentEffects {
 
     static void unroute(int sourceId) {
         AL10.alSourcei(sourceId, EFX10.AL_DIRECT_FILTER, EFX10.AL_FILTER_NULL);
-        AL11.alSource3i(
-            sourceId,
-            EFX10.AL_AUXILIARY_SEND_FILTER,
-            EFX10.AL_EFFECTSLOT_NULL,
-            0,
-            EFX10.AL_FILTER_NULL);
+        AL11.alSource3i(sourceId, EFX10.AL_AUXILIARY_SEND_FILTER, EFX10.AL_EFFECTSLOT_NULL, 0, EFX10.AL_FILTER_NULL);
     }
 
     private int filter(float gain, float gainHigh) {

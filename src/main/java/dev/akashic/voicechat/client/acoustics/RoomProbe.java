@@ -5,8 +5,8 @@ package dev.akashic.voicechat.client.acoustics;
  *
  * <p>
  * Following reflections is what separates "there is something above my head" from "I am inside a closed space". Under a
- * tree, on a porch or beside a cliff most paths leave for the open air after one or two bounces, however many blocks the
- * first ray touched. The work is spread over several ticks. Call only from the client thread.
+ * tree, on a porch or beside a cliff most paths leave for the open air after one or two bounces, however many blocks
+ * the first ray touched. The work is spread over several ticks. Call only from the client thread.
  */
 public final class RoomProbe implements VoxelRay.Visitor {
 

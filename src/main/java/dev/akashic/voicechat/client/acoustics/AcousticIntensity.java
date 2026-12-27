@@ -29,7 +29,8 @@ public enum AcousticIntensity {
     /** Unknown text falls back to NATURAL, so a hand-edited config can never disable voice. */
     public static AcousticIntensity parse(String value) {
         for (AcousticIntensity intensity : values()) {
-            if (intensity.name().equalsIgnoreCase(value)) return intensity;
+            if (intensity.name()
+                .equalsIgnoreCase(value)) return intensity;
         }
         return NATURAL;
     }

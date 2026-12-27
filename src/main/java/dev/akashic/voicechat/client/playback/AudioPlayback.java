@@ -443,7 +443,11 @@ public final class AudioPlayback {
                     boolean sourceIsSpatial = Boolean.TRUE.equals(sourceSpatial.get(entry.getKey()));
                     entry.getValue()
                         .setSpatial(requestedSpatial && sourceIsSpatial);
-                    applyAcoustics(entry.getValue(), entry.getKey(), requestedSpatial && sourceIsSpatial, requestedScene);
+                    applyAcoustics(
+                        entry.getValue(),
+                        entry.getKey(),
+                        requestedSpatial && sourceIsSpatial,
+                        requestedScene);
                 }
                 appliedSpatial = requestedSpatial;
                 if (sceneReady) appliedAcousticScene = requestedScene;

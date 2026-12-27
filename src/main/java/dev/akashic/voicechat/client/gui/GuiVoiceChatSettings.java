@@ -99,8 +99,7 @@ public class GuiVoiceChatSettings extends JadeScreen {
 
         activationBtn = new IconButton(BTN_ACTIVATION, cx - btnW / 2, rowY, halfW, rowH, activationLabel());
         buttonList.add(activationBtn);
-        buttonList
-            .add(new IconButton(BTN_AMBIENCE, cx - btnW / 2 + halfW + 4, rowY, halfW, rowH, ambienceLabel()));
+        buttonList.add(new IconButton(BTN_AMBIENCE, cx - btnW / 2 + halfW + 4, rowY, halfW, rowH, ambienceLabel()));
         rowY += rowH + 3;
 
         thresholdSlider = new ThresholdSlider(3, cx - btnW / 2, rowY, btnW, rowH, AkashicVoiceChatConfig.thresholdDb());
