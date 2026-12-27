@@ -13,6 +13,7 @@ import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
 import dev.akashic.voicechat.common.AkashicVoiceChatSoundFramePacket;
 import dev.akashic.voicechat.common.AkashicVoiceChatSoundFrameV2Packet;
 import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
+import dev.akashic.voicechat.common.UdpSockets;
 import dev.akashic.voicechat.common.WireProtocol;
 import dev.akashic.voicechat.common.crypto.SessionCrypto;
 import dev.akashic.voicechat.common.codec.AudioFormatSpec;
@@ -83,6 +84,7 @@ final class GatewayUdpServer implements AutoCloseable {
     synchronized void start() throws SocketException {
         if (running) return;
         socket = new DatagramSocket(port);
+        UdpSockets.enlargeBuffers(socket, UdpSockets.SERVER_BUFFER_BYTES);
         running = true;
         receiveThread = new Thread(this::receiveLoop, "AkashicVoiceChat-Gateway-UDP");
         receiveThread.setDaemon(true);
@@ -136,11 +138,11 @@ final class GatewayUdpServer implements AutoCloseable {
                 packet.setLength(buffer.length);
                 socket.receive(packet);
                 handleDatagram(packet);
-            } catch (SocketException e) {
-                if (running) reportError(e);
-                return;
             } catch (IOException e) {
-                if (running) reportError(e);
+                // One failed receive must not silence the whole network. Only a closed socket ends the loop.
+                if (!running || socket == null || socket.isClosed()) return;
+                reportError(e);
+                UdpSockets.pauseAfterFailure();
             } catch (Throwable t) {
                 if (running) reportError(t);
             }
@@ -486,9 +488,7 @@ final class GatewayUdpServer implements AutoCloseable {
         }
     }
 
-    @SuppressWarnings("removal")
     private static void rethrowFatal(Throwable error) {
-        if (error instanceof ThreadDeath death) throw death;
         if (error instanceof VirtualMachineError vmError) throw vmError;
     }
 

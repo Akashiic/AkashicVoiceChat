@@ -43,11 +43,16 @@ import dev.akashic.voicechat.network.packets.AkashicVoiceChatPacketRequestSecret
 public final class ClientVoiceBootstrap {
 
     private static final long BOOTSTRAP_RESPONSE_TIMEOUT_NANOS = 10_000_000_000L;
+    private static final long MAX_BOOTSTRAP_RESPONSE_TIMEOUT_NANOS = 60_000_000_000L;
+    private static final long CONNECT_RETRY_NANOS = 3_000_000_000L;
     private static final long VOICE_AUTH_RECOVERY_NANOS = 20_000_000_000L;
 
     private volatile boolean secretRequested = false;
     private volatile boolean wizardShown = false;
     private volatile long lastBootstrapRequestNanos;
+    // Grows while nobody answers, as on a server without this mod.
+    private long bootstrapTimeoutNanos = BOOTSTRAP_RESPONSE_TIMEOUT_NANOS;
+    private long lastConnectFailureNanos = System.nanoTime() - CONNECT_RETRY_NANOS;
     private volatile long unauthenticatedSinceNanos;
     private final AcousticEngine acoustics = new AcousticEngine();
     private final MinecraftVoxels voxels = new MinecraftVoxels();
@@ -143,6 +148,7 @@ public final class ClientVoiceBootstrap {
                 VoiceClientHolder.stop();
             }
             rebootstrapRequested = false;
+            bootstrapTimeoutNanos = BOOTSTRAP_RESPONSE_TIMEOUT_NANOS;
             lastBootstrapRequestNanos = 0L;
             unauthenticatedSinceNanos = 0L;
             acoustics.reset();
@@ -151,6 +157,7 @@ public final class ClientVoiceBootstrap {
 
         if (rebootstrapRequested) {
             rebootstrapRequested = false;
+            bootstrapTimeoutNanos = BOOTSTRAP_RESPONSE_TIMEOUT_NANOS;
             secretRequested = false;
             ClientSecretCache.clear();
             ClientGroupCache.clear();
@@ -202,7 +209,8 @@ public final class ClientVoiceBootstrap {
             unauthenticatedSinceNanos = 0L;
             if (secretRequested && !ClientSecretCache.hasSecret()
                 && lastBootstrapRequestNanos != 0L
-                && nowNanos - lastBootstrapRequestNanos >= BOOTSTRAP_RESPONSE_TIMEOUT_NANOS) {
+                && nowNanos - lastBootstrapRequestNanos >= bootstrapTimeoutNanos) {
+                bootstrapTimeoutNanos = Math.min(2L * bootstrapTimeoutNanos, MAX_BOOTSTRAP_RESPONSE_TIMEOUT_NANOS);
                 secretRequested = false;
                 lastBootstrapRequestNanos = 0L;
                 AkashicVoiceChat.LOG.debug("Voice bootstrap timed out; retrying");
@@ -224,7 +232,9 @@ public final class ClientVoiceBootstrap {
         if (!secretRequested) {
             ClientSecretCache.clear();
             VoiceClientHolder.stop();
-            AkashicVoiceChat.LOG.info("Requesting voice bootstrap from server");
+            if (bootstrapTimeoutNanos == BOOTSTRAP_RESPONSE_TIMEOUT_NANOS) {
+                AkashicVoiceChat.LOG.info("Requesting voice bootstrap from server");
+            }
             AkashicVoiceChatChannel.get()
                 .sendToServer(new AkashicVoiceChatPacketRequestSecret());
             secretRequested = true;
@@ -232,7 +242,8 @@ public final class ClientVoiceBootstrap {
         }
 
         // Step 2: once the secret arrives, open the UDP voice connection.
-        if (ClientSecretCache.hasSecret() && VoiceClientHolder.get() == null) {
+        if (ClientSecretCache.hasSecret() && VoiceClientHolder.get() == null
+            && nowNanos - lastConnectFailureNanos >= CONNECT_RETRY_NANOS) {
             InetAddress host = resolveServerHost(mc);
             if (host != null) {
                 byte[] secret = ClientSecretCache.getMasterSecret();
@@ -245,8 +256,11 @@ public final class ClientVoiceBootstrap {
                             ClientSecretCache.getUdpPort(),
                             ClientSecretCache.getSessionId())) {
                             ClientSecretCache.clear();
+                            bootstrapTimeoutNanos = BOOTSTRAP_RESPONSE_TIMEOUT_NANOS;
                             lastBootstrapRequestNanos = 0L;
                             unauthenticatedSinceNanos = 0L;
+                        } else {
+                            lastConnectFailureNanos = nowNanos;
                         }
                     } finally {
                         Arrays.fill(secret, (byte) 0);
@@ -312,18 +326,5 @@ public final class ClientVoiceBootstrap {
         AudioPlayback playback = AudioPlayback.get();
         if (playback != null)
             playback.updateScene(SpatialSceneSampler.sample(Minecraft.getMinecraft(), event.renderTickTime));
-    }
-
-    private static boolean isKeyDown(net.minecraft.client.settings.KeyBinding kb) {
-        try {
-            int code = kb.getKeyCode();
-            if (code == 0) return false;
-            if (code < 0) {
-                return org.lwjgl.input.Mouse.isButtonDown(code + 100);
-            }
-            return org.lwjgl.input.Keyboard.isKeyDown(code);
-        } catch (Throwable t) {
-            return false;
-        }
     }
 }

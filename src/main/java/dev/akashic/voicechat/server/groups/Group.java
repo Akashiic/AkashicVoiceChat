@@ -11,7 +11,8 @@ public final class Group {
 
     public final UUID id;
     public final String name;
-    public final UUID ownerId;
+    /** Written only under the lock of the registry. */
+    public UUID ownerId;
     public final Set<UUID> members = new LinkedHashSet<>();
 
     public Group(UUID id, String name, UUID ownerId) {

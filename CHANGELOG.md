@@ -15,6 +15,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 - Opening a microphone no longer blocks the threads that draw the game or move voice. A device that opens but sends nothing for five seconds is replaced.
 - The microphone screens no longer erase a saved microphone that is unplugged or has a new USB port number.
 
+Full audit of client, server, network, groups, configuration, screens and Gateway (2026-12-27). Evidence: AUTOMATED (all QA programs of the mod, 156 platform tests), plus a client and a server on Java 21 that authenticated. With players: to be checked.
+
+- **Gateway and agent links.** A burst no longer overflows the queue of 256 messages and loses voice. One frame becomes one message per listener, so 17 players talking at once are 272 messages every 20 ms. More than 128 players on one backend no longer close and reopen the link forever. Audio older than half a second is dropped instead of delaying what is said now, and resets are never dropped. A failed connection attempt no longer leaves a thread behind.
+- **Mute after reconnecting.** The server announces a player who reconnects, and a listener who misses it recognizes the new session after four packets. Before, that player could stay unheard until the old frame number was reached again.
+- **Threads that ended for the whole session.** A closed session no longer ends the thread that sends keepalives and plays voices, one socket error no longer ends the Gateway's receive loop, and a full LWJGL 3 stack no longer ends the audio thread (#17).
+- **Lost packets.** The replay window is 1,024 packets instead of 64, which refused valid packets 43 ms late with thirty voices. The UDP buffers of client, server and Gateway hold a burst.
+- **Microphone.** A gain above 1 is limited instead of cut off, which was heard as crackling. JavaSound frames leave as soon as they are complete instead of late and in pairs, and the device buffer survives a pause of 240 ms. A microphone that fails to open is closed.
+- **Groups.** Who shares a group is read from an immutable index. The UDP thread used to walk lists that the server thread was changing. A group whose owner leaves gets a new owner. Names lose control characters and color codes and hold 48 characters at most. The roster of a player who logs out is up to date, and offline members show their name.
+- **Configuration.** Values outside the limits, unknown words, capital letters and spaces no longer turn into broken settings. Saving no longer erases the comments of the file.
+- **Bootstrap.** A client on a server without the mod asks less and less often, and a failed connection is tried again.
+- The missing `modern_fonts.json` that NecroTempus reported on every launch (#6).
+
 ### Changed
 - The mod is Java 21 (class major 65) and no longer loads on Java 8. TEOF 7.9 already refuses to start on anything older. Wire protocol, channel, permissions and configuration are unchanged, so old and new clients and servers still talk to each other. Evidence: BUILD + AUTOMATED (58 of 58 QA programs on Java 21, the OpenAL ones on LWJGL 3.4.3 with lwjgl3ify 3.1.2). In game: to be checked.
 - `captureBackend=auto` finds a microphone by itself: the selected one, the system default (JavaSound, then OpenAL), then other real devices. It follows devices as they are plugged in and returns to the selected one. It never picks Stereo Mix or an audio cable by name, and it ignores the system default when nothing else exists. A computer that has other devices and still uses one of them as its default keeps that default. `captureBackend=javasound` searches the same way without OpenAL. Modpacks should ship `selectedMicMixer` empty. See [audio recovery](docs/AUDIO_RECOVERY.md).
@@ -23,6 +35,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 - AkashicVoiceChat now uses `dev.akashic.voicechat`, branded packets and JARs, new plugin IDs, and a shared channel and authentication namespace. Follow the [migration guide](docs/MIGRATION.md) for the coordinated upgrade.
 
 ### Added
+- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - `client.distanceCurve`: `natural` (default, the loudness by distance the mod always had) or `clear` (distant speech stays louder).
 - `/avstats`, a client command with playback counters in total and per talker: frames played, concealed, late, dropped to catch up, duplicates, resyncs, interruptions, buffer and jitter.
 - GitHub Actions builds the mod and the platform modules and runs every QA program on each pull request.

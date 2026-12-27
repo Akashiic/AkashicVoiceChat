@@ -12,6 +12,8 @@ import net.minecraft.server.management.ServerConfigurationManager;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
 
+import com.mojang.authlib.GameProfile;
+
 import dev.akashic.voicechat.AkashicVoiceChat;
 import dev.akashic.voicechat.common.groups.GroupSnapshot;
 import dev.akashic.voicechat.common.groups.RosterEntry;
@@ -23,8 +25,8 @@ import dev.akashic.voicechat.network.packets.AkashicVoiceChatPacketRosterSync;
 /**
  * Server-side authority for groups: create, invite, accept/decline, leave.
  * Distribution check {@link #haveCommonGroup(UUID, UUID)} is read on the UDP
- * receive thread, so all maps are concurrent or guarded by the registry's
- * intrinsic lock.
+ * receive thread from an immutable copy. Everything else is guarded by the
+ * registry's intrinsic lock.
  */
 public final class GroupRegistry {
 
@@ -33,18 +35,22 @@ public final class GroupRegistry {
     private static final int INVITE_MAINTENANCE_TICKS = 100;
     private final LegacyGroupInviteBook pendingInvites = new LegacyGroupInviteBook();
     private int inviteMaintenanceTicks;
+    private volatile GroupMembershipIndex membership = GroupMembershipIndex.EMPTY;
 
     public GroupRegistry(GroupSavedData saved) {
         this.saved = saved;
+        this.membership = GroupMembershipIndex.of(saved.groups.values());
+    }
+
+    private void membersChanged() {
+        membership = GroupMembershipIndex.of(saved.groups.values());
+        saved.markDirty();
     }
 
     /* --- queries used by VoiceServer --- */
 
-    public synchronized boolean haveCommonGroup(UUID a, UUID b) {
-        for (Group g : saved.groups.values()) {
-            if (g.members.contains(a) && g.members.contains(b)) return true;
-        }
-        return false;
+    public boolean haveCommonGroup(UUID a, UUID b) {
+        return membership.haveCommonGroup(a, b);
     }
 
     public synchronized List<GroupSnapshot> snapshotsFor(UUID playerId) {
@@ -64,11 +70,11 @@ public final class GroupRegistry {
             if (g.members.contains(ownerId)) return;
         }
         UUID id = UUID.randomUUID();
-        String name = requestedName != null && !requestedName.isEmpty() ? requestedName : ownerName + "'s group";
+        String name = GroupNames.clean(requestedName, ownerName);
         Group g = new Group(id, name, ownerId);
         g.members.add(ownerId);
         saved.groups.put(id, g);
-        saved.markDirty();
+        membersChanged();
         broadcastGroupState(g);
         AkashicVoiceChat.LOG.info("Group '{}' created by {}", name, ownerName);
     }
@@ -105,7 +111,7 @@ public final class GroupRegistry {
             if (other.members.contains(responder.getUniqueID())) return;
         }
         g.members.add(responder.getUniqueID());
-        saved.markDirty();
+        membersChanged();
         broadcastGroupState(g);
         AkashicVoiceChat.LOG.info("{} joined group '{}'", responder.getCommandSenderName(), g.name);
     }
@@ -115,9 +121,15 @@ public final class GroupRegistry {
         if (g == null) return;
         if (!g.members.remove(player.getUniqueID())) return;
         pendingInvites.removePlayer(player.getUniqueID());
-        saved.markDirty();
+        if (g.members.isEmpty()) saved.groups.remove(groupId);
+        else if (player.getUniqueID()
+            .equals(g.ownerId)) {
+                // The member who joined first after the owner.
+                g.ownerId = g.members.iterator()
+                    .next();
+            }
+        membersChanged();
         if (g.members.isEmpty()) {
-            saved.groups.remove(groupId);
             pendingInvites.removeGroup(groupId);
             AkashicVoiceChat.LOG.info("Group '{}' dissolved (last member left)", g.name);
             // Send empty state to the leaver so client clears the group.
@@ -152,11 +164,19 @@ public final class GroupRegistry {
         for (UUID memberId : g.members) sendStateTo(memberId);
     }
 
-    public synchronized void broadcastRoster() {
+    public void broadcastRoster() {
+        broadcastRoster(null);
+    }
+
+    /** @param leaving a player who is logging out, and whom the server still lists while it says so, or null */
+    public synchronized void broadcastRoster(UUID leaving) {
         ServerConfigurationManager scm = MinecraftServer.getServer()
             .getConfigurationManager();
         @SuppressWarnings("unchecked")
-        List<EntityPlayerMP> players = scm.playerEntityList;
+        List<EntityPlayerMP> players = new ArrayList<>((List<EntityPlayerMP>) scm.playerEntityList);
+        players.removeIf(
+            player -> player.getUniqueID()
+                .equals(leaving));
         List<RosterEntry> entries = new ArrayList<>(players.size());
         for (EntityPlayerMP p : players) {
             entries.add(new RosterEntry(p.getUniqueID(), p.getCommandSenderName()));
@@ -173,12 +193,21 @@ public final class GroupRegistry {
         List<GroupSnapshot.MemberEntry> members = new ArrayList<>(g.members.size());
         for (UUID memberId : g.members) {
             EntityPlayerMP online = findOnline(memberId);
-            String name = online != null ? online.getCommandSenderName()
-                : memberId.toString()
-                    .substring(0, 8);
+            String name = online != null ? online.getCommandSenderName() : offlineName(memberId);
             members.add(new GroupSnapshot.MemberEntry(memberId, name));
         }
         return new GroupSnapshot(g.id, g.name, g.ownerId, members);
+    }
+
+    private static String offlineName(UUID id) {
+        // Reads the names the server has seen (usercache.json). It never asks Mojang by id.
+        GameProfile known = MinecraftServer.getServer()
+            .func_152358_ax()
+            .func_152652_a(id);
+        String name = known != null ? known.getName() : null;
+        return name != null && !name.isEmpty() ? name
+            : id.toString()
+                .substring(0, 8);
     }
 
     private EntityPlayerMP findOnline(UUID id) {
@@ -207,6 +236,14 @@ public final class GroupRegistry {
         GroupSavedData data = (GroupSavedData) world.mapStorage.loadData(GroupSavedData.class, GroupSavedData.KEY);
         if (data == null) {
             data = new GroupSavedData();
+            GroupSavedData legacy = (GroupSavedData) world.mapStorage
+                .loadData(GroupSavedData.class, GroupSavedData.LEGACY_KEY);
+            if (legacy != null) {
+                data.groups.putAll(legacy.groups);
+                data.markDirty();
+                AkashicVoiceChat.LOG
+                    .info("Imported {} groups saved by the version named AkashicVoice", data.groups.size());
+            }
             world.mapStorage.setData(GroupSavedData.KEY, data);
         }
         return new GroupRegistry(data);

@@ -29,7 +29,8 @@ public final class VoiceClientHolder {
             client.start();
             instance = client;
             return true;
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // Also what a sound driver throws. The game thread calls this, and voice must not take the game down.
             client.stop();
             AkashicVoiceChat.LOG.warn("Failed to start VoiceClient", e);
             return false;

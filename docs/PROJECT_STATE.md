@@ -21,7 +21,19 @@ The Forge mod and the shared protocol are Java 21 source and bytecode (class maj
 - All 58 QA programs pass on Java 21, the three OpenAL ones on the LWJGL 3 of the pack instead of LWJGL 2 (AUTOMATED).
 - The field reports of October (LWJGL 2.9.1, Java 8) describe the previous client. `UnsatisfiedLinkError` after a sound reload (#3) belongs to LWJGL 2; the behavior on LWJGL 3 has to be observed again.
 
-Not done: a session with players on the converted jar. Table 2 below still describes RC7.
+- A development client and a dedicated server (Forge 1.7.10, lwjgl3ify 3.1.2, Zulu 21.0.13) start, and the client authenticates its voice session (LIVE-OBSERVED, one player, no sound card).
+
+Not done: a session with players on the converted jar, the TEOF pack itself, a Crucible server. Table 2 below still describes RC7.
+
+## Full audit (2026-12-27)
+
+The mod, the Gateway and the shared protocol were read from end to end. The bugs found are fixed and listed in the changelog. Evidence:
+
+- All 70 QA runs and 156 platform tests pass (AUTOMATED). `GatewayControlRouterTest`, `GatewayAddonModerationCommandTest` and `GatewayAddonApiTest` need Velocity and run in CI only.
+- New programs: `OutboundQueueSmoke`, `JitterRestartSmoke`, `GroupIndexSmoke`, `ConfigCompatibilitySmoke`, `MicGainSmoke`, `JavaSoundReadSmoke`, `ReconnectResetSmoke`, and new cases in `PlaybackCleanupSmoke`, `EpochClientFlowSmoke` and `LegacyAgentIntegrationSmoke`.
+- A client with an old `akashicvoice.cfg` and an old key in `options.txt` imported both and authenticated (LIVE-OBSERVED, development client).
+
+Not done: real microphones and headsets, two or more players, a Gateway with real backends.
 
 ## 3D voice (2026-12-27)
 
@@ -73,7 +85,7 @@ Status words follow `docs/ROADMAP_STATUS_20260917.md`: DONE (implemented and gat
 | Capture (JavaSound / OpenAL Capture, recovery, retry) | QUALIFIED | AUTOMATED + LIVE-OBSERVED (OpenAL Capture, 203 mic starts) |
 | Jitter / PLC / reorder | QUALIFIED | AUTOMATED (16,000 frame positions under loss/reorder) |
 | In-band Opus FEC | DEFERRED-VNEXT | not claimed |
-| AGC / limiter | CONDITIONAL | intentionally absent until acoustic measurements exist |
+| AGC / limiter | CONDITIONAL | no AGC. A limiter acts only on the microphone gain that the player sets above 1 (AUTOMATED); the listening test of G3 is still open |
 | Speaker panel, quality presets, live bitrate, touch PTT | DONE | AUTOMATED (touch needs real device) |
 | Environmental acoustics ([measured room reverb, water, walls](ENVIRONMENTAL_ACOUSTICS.md); replaces the RC7 OUTDOOR/ROOM/CAVE/UNDERWATER presets) | DONE (automated) | AUTOMATED; not heard in game yet. **Field logs show EFX probe failures after sound reload** (issue register #3) |
 | Talking nametag suffix, raw PTT path | DONE (automated) | AUTOMATED |

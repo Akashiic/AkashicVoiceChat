@@ -1,5 +1,7 @@
 package dev.akashic.voicechat.client.audio;
 
+import java.util.concurrent.locks.LockSupport;
+
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
@@ -191,7 +193,7 @@ public final class MicLevelMonitor {
                 int n = session.read(pcmBytes, read, pcmBytes.length - read);
                 if (n < 0 || capture != session) return;
                 if (n == 0) {
-                    Thread.yield();
+                    LockSupport.parkNanos(2_000_000L);
                     continue;
                 }
                 read += n;
@@ -258,7 +260,6 @@ public final class MicLevelMonitor {
     }
 
     private static void rethrowFatal(Throwable failure) {
-        if (failure instanceof ThreadDeath) throw (ThreadDeath) failure;
-        if (failure instanceof VirtualMachineError) throw (VirtualMachineError) failure;
+        if (failure instanceof VirtualMachineError fatal) throw fatal;
     }
 }

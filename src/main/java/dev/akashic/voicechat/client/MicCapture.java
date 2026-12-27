@@ -2,6 +2,7 @@ package dev.akashic.voicechat.client;
 
 import dev.akashic.voicechat.AkashicVoiceChat;
 import dev.akashic.voicechat.api.AkashicVoiceChatClientHooks;
+import dev.akashic.voicechat.client.audio.MicGain;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureBackends;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureDevice;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureException;
@@ -131,6 +132,7 @@ public final class MicCapture {
             short[] pcm = new short[AudioFormatSpec.FRAME_SAMPLES];
             byte[] opusOut = new byte[AudioFormatSpec.MAX_OPUS_PAYLOAD];
             double[] highPassState = new double[2];
+            MicGain gain = new MicGain();
             int sequence = 0;
             SpeechGate speech = new SpeechGate(
                 frames(AkashicVoiceChatConfig.voicePreRollMillis()),
@@ -157,8 +159,9 @@ public final class MicCapture {
                     int hi = pcmBytes[i * 2 + 1];
                     pcm[i] = (short) ((hi << 8) | lo);
                 }
-                applyAmplification(pcm, AkashicVoiceChatConfig.micAmplification());
+                // Rumble goes first, so that it does not use up the room the gain needs.
                 if (AkashicVoiceChatConfig.noiseSuppression()) applyHighPass(pcm, highPassState);
+                gain.apply(pcm, AkashicVoiceChatConfig.micAmplification());
                 int count = framesToSend(speech, pcm, authorization);
                 AkashicVoiceChatClientHooks.dispatchMicFrame(pcm, AudioFormatSpec.SAMPLE_RATE, count > 0);
                 // More than one frame only when voice activation opens: the pre-roll goes out first, in order.
@@ -199,16 +202,6 @@ public final class MicCapture {
 
     private static int frames(int millis) {
         return (millis + AudioFormatSpec.FRAME_DURATION_MS - 1) / AudioFormatSpec.FRAME_DURATION_MS;
-    }
-
-    private static void applyAmplification(short[] pcm, double gain) {
-        if (Math.abs(gain - 1.0) < 1e-4) return;
-        for (int i = 0; i < pcm.length; i++) {
-            int v = (int) Math.round(pcm[i] * gain);
-            if (v > Short.MAX_VALUE) v = Short.MAX_VALUE;
-            else if (v < Short.MIN_VALUE) v = Short.MIN_VALUE;
-            pcm[i] = (short) v;
-        }
     }
 
     /**

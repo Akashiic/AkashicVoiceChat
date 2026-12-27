@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
+import dev.akashic.voicechat.common.agent.OutboundQueue;
 import dev.akashic.voicechat.common.crypto.SessionCrypto;
 import dev.akashic.voicechat.common.crypto.SessionKeys;
 
@@ -19,9 +20,9 @@ public final class LegacyAgentDropCounterSmoke {
 
     public static void main(String[] args) throws Exception {
         AtomicLong cumulative = new AtomicLong();
-        fillGeneration(cumulative, 300, 44L);
+        fillGeneration(cumulative, OutboundQueue.MAX_MEDIA + 44, 44L);
         check(cumulative.get() == 44L, "first generation total mismatch");
-        fillGeneration(cumulative, 300, 88L);
+        fillGeneration(cumulative, OutboundQueue.MAX_MEDIA + 44, 88L);
         check(cumulative.get() == 88L, "second generation did not preserve prior drops");
         verifyAgentReadsCumulativeField();
         System.out.println("LEGACY_AGENT_DROP_COUNTER_OK generations=2 drops=" + cumulative.get());
@@ -40,7 +41,7 @@ public final class LegacyAgentDropCounterSmoke {
             channel = constructor.newInstance(client, crypto, cumulative);
             crypto = null; // Channel owns it from here.
 
-            Field lockField = LegacyAgentChannel.class.getDeclaredField("outboundLock");
+            Field lockField = LegacyAgentChannel.class.getDeclaredField("outbound");
             lockField.setAccessible(true);
             Object lock = lockField.get(channel);
             byte[] opus = new byte[1024];
@@ -50,7 +51,7 @@ public final class LegacyAgentDropCounterSmoke {
 
             synchronized (lock) {
                 for (int i = 0; i < sends; i++) check(channel.send(media), "media enqueue rejected at " + i);
-                check(channel.queuedMediaMessages() == 256, "queue bound mismatch: " + channel.queuedMediaMessages());
+                check(channel.queuedMediaMessages() == OutboundQueue.MAX_MEDIA, "queue bound mismatch: " + channel.queuedMediaMessages());
                 check(channel.droppedMediaFrames() == expectedTotal,
                     "cumulative drop mismatch expected=" + expectedTotal + " actual=" + channel.droppedMediaFrames());
                 channel.close();

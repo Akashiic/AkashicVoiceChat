@@ -15,6 +15,8 @@ public final class OpusJitterBuffer {
     private static final int STABLE_SAMPLES_TO_LOWER = 50;
     /** Frames this close behind a pause are the talker's pre-roll, sent at once on purpose. */
     private static final long OPENING_BURST_GAP_NANOS = 5_000_000L;
+    private static final int RESTART_DISTANCE = 32;
+    private static final int RESTART_PACKETS = 4;
 
     public static final class Slot {
 
@@ -81,6 +83,8 @@ public final class OpusJitterBuffer {
     private int stableTimingSamples;
     private int expectedSequence;
     private int highestSequence;
+    private int restartRun;
+    private int restartSequence;
     private long duplicateCount;
     private long lateCount;
     private long missingCount;
@@ -131,7 +135,9 @@ public final class OpusJitterBuffer {
             highestSequence = sequence;
         } else {
             int fromExpected = sequence - expectedSequence;
-            if (fromExpected < 0) {
+            if (fromExpected < 0 && isRestart(sequence, fromExpected)) {
+                resyncAround(sequence);
+            } else if (fromExpected < 0) {
                 lateCount++;
                 raiseTargetForLatePacket();
                 return false;
@@ -254,6 +260,7 @@ public final class OpusJitterBuffer {
         initialized = false;
         expectedSequence = 0;
         highestSequence = 0;
+        restartRun = 0;
         haveTimingSample = false;
         openingBurst = false;
         lastTimingSequence = 0;
@@ -341,6 +348,23 @@ public final class OpusJitterBuffer {
         if (!adaptive || targetDelayFrames >= maxTargetDelayFrames) return;
         targetDelayFrames++;
         stableTimingSamples = 0;
+    }
+
+    /**
+     * A speaker who reconnects counts from zero again, and the reset that announces it can be lost like any packet.
+     * Late packets come alone and close to the present; a run of them from far back is a new session.
+     */
+    private boolean isRestart(int sequence, int fromExpected) {
+        if (fromExpected > -RESTART_DISTANCE) {
+            restartRun = 0;
+            return false;
+        }
+        int step = sequence - restartSequence;
+        restartRun = restartRun > 0 && step > 0 && step < slots.length ? restartRun + 1 : 1;
+        restartSequence = sequence;
+        if (restartRun < RESTART_PACKETS) return false;
+        restartRun = 0;
+        return true;
     }
 
     private void resyncAround(int sequence) {

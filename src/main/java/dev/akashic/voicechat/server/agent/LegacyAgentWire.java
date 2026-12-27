@@ -152,6 +152,11 @@ final class LegacyAgentWire {
         void write(ByteBuffer out);
 
         boolean media();
+
+        /** Audio may be dropped when the link is behind. Everything else has to arrive. */
+        default boolean audio() {
+            return false;
+        }
     }
 
     static Outbound delivery(UUID recipient, UUID sender, UUID channel, long sequence, boolean whispering,
@@ -222,6 +227,11 @@ final class LegacyAgentWire {
 
         @Override
         public boolean media() {
+            return true;
+        }
+
+        @Override
+        public boolean audio() {
             return true;
         }
     }

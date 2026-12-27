@@ -200,7 +200,7 @@ final class LegacyGatewayAgent implements AutoCloseable {
     }
 
     private PlayerStateRegistry.PlayerState stateFor(ManagedPlayer player) {
-        UUID localId = localByName.get(player.playerName.toLowerCase(Locale.ROOT));
+        UUID localId = localByName.get(player.localName);
         PlayerStateRegistry.PlayerState state = localId != null ? PlayerStateRegistry.get(localId) : null;
         return state != null ? state : PlayerStateRegistry.get(player.proxyId);
     }
@@ -256,11 +256,12 @@ final class LegacyGatewayAgent implements AutoCloseable {
     private static final class ManagedPlayer {
 
         final UUID proxyId;
-        final String playerName;
+        /** In lower case, because this is looked up for every listener of every frame. */
+        final String localName;
 
         ManagedPlayer(UUID proxyId, String playerName) {
             this.proxyId = proxyId;
-            this.playerName = playerName;
+            this.localName = playerName.toLowerCase(Locale.ROOT);
         }
     }
 }

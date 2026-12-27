@@ -39,6 +39,7 @@ public final class EpochClientFlowSmoke {
             run("pcm_pool_returns_all_frames_after_retirement", EpochClientFlowSmoke::pool);
             run("closed_decoder_rejects_late_maintenance_work", EpochClientFlowSmoke::closedDecoder);
             run("new_crypto_session_accepts_epoch_one_again", EpochClientFlowSmoke::rekey);
+            run("maintenance_survives_a_session_closed_by_another_thread", EpochClientFlowSmoke::closedSession);
         } finally { AkashicVoiceChatConfig.setOpusBackend(previous); }
         System.out.println("EPOCH_CLIENT_FLOW_OK scenarios=" + passed);
     }
@@ -89,6 +90,21 @@ public final class EpochClientFlowSmoke {
             check(f.frames() == 6, "old generation replayed after valid AEAD reordering");
             check(f.made.size() == 2 && f.made.get(0).closed, "old playback not retired");
             check(f.streams().get(A).lateCount() == 0, "late epoch reached jitter");
+        }
+    }
+    static void closedSession() throws Exception {
+        try (Fixture f = new Fixture()) {
+            Method loop = VoiceClient.class.getDeclaredMethod("maintenanceLoop"); loop.setAccessible(true);
+            Field stage = VoiceClient.class.getDeclaredField("handshakeStage"); stage.setAccessible(true);
+            for (Object value : stage.getType().getEnumConstants()) if ("AUTHENTICATED".equals(value.toString())) stage.set(f.client, value);
+            set(f.client, "lastServerPacketNanos", System.nanoTime()); set(f.client, "running", true);
+            f.clientCrypto.close();
+            Thread maintenance = new Thread(() -> { try { loop.invoke(f.client); } catch (ReflectiveOperationException error) { throw new AssertionError(error); } });
+            maintenance.setDaemon(true); maintenance.start();
+            maintenance.join(150); // several iterations, each with a keepalive or capabilities to send
+            check(maintenance.isAlive(), "keepalives and voice stopped for good");
+            set(f.client, "running", false); maintenance.interrupt(); maintenance.join(3000);
+            check(!maintenance.isAlive(), "maintenance outlived stop");
         }
     }
     static void resets() throws Exception {

@@ -42,7 +42,7 @@ public final class SpatialDeliverySmoke {
             // The server reads datagrams in order, so the offers are known before this frame arrives.
             speaker.talk(7);
 
-            ByteBuffer ranged = current.receive();
+            ByteBuffer ranged = current.receiveVoice();
             check(ranged != null, "a client in range heard nothing");
             check(ranged.get() == AkashicVoiceChatWirePacketType.SOUND_FRAME_V2, "current client got no range");
             AkashicVoiceChatSoundFrameV2Packet frame = AkashicVoiceChatSoundFrameV2Packet.read(ranged);
@@ -51,13 +51,13 @@ public final class SpatialDeliverySmoke {
             check(frame.y == (float) MOUTH, "voice does not come from the mouth");
             check(frame.sequence == 7 && frame.opusLength == OPUS.length, "ranged frame payload");
 
-            ByteBuffer plain = old.receive();
+            ByteBuffer plain = old.receiveVoice();
             check(plain != null, "an older client heard nothing");
             check(plain.get() == AkashicVoiceChatWirePacketType.SOUND_FRAME, "older client got a frame it did not ask for");
             AkashicVoiceChatSoundFramePacket oldFrame = AkashicVoiceChatSoundFramePacket.read(plain);
             check(oldFrame != null && oldFrame.isSpatial() && oldFrame.y == (float) MOUTH, "older client frame");
 
-            check(distant.receive() == null, "voice crossed the delivery radius");
+            check(distant.receiveVoice() == null, "voice crossed the delivery radius");
         } finally {
             server.stop();
         }
@@ -107,6 +107,13 @@ public final class SpatialDeliverySmoke {
             ByteBuffer plain = ByteBuffer.allocate(128);
             AkashicVoiceChatMicFramePacket.write(plain, sequence, OPUS, OPUS.length);
             seal(plain);
+        }
+
+        /** The next packet that is not the reset announcing a client who joined later. */
+        ByteBuffer receiveVoice() throws Exception {
+            ByteBuffer plain = receive();
+            while (plain != null && plain.get(plain.position()) == AkashicVoiceChatWirePacketType.SOUND_RESET) plain = receive();
+            return plain;
         }
 
         /** The next decrypted packet, or null when none arrives in time. */

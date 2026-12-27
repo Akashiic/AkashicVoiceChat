@@ -11,6 +11,8 @@ import net.minecraft.world.WorldSavedData;
 public class GroupSavedData extends WorldSavedData {
 
     public static final String KEY = "akashicvoicechat_groups";
+    /** The key before the mod was renamed. Read once and left as it is. */
+    static final String LEGACY_KEY = "akashicvoice_groups";
 
     final Map<UUID, Group> groups = new HashMap<>();
 

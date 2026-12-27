@@ -132,8 +132,7 @@ public final class OpenALCaptureBackend implements AudioCaptureBackend {
     }
 
     private static void rethrowFatal(Throwable failure) {
-        if (failure instanceof ThreadDeath) throw (ThreadDeath) failure;
-        if (failure instanceof VirtualMachineError) throw (VirtualMachineError) failure;
+        if (failure instanceof VirtualMachineError fatal) throw fatal;
     }
 
     /** Release both the meter and live capture before our own restart unloads their driver. */

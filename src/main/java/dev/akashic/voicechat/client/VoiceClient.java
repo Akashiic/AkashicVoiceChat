@@ -4,8 +4,8 @@ import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.PortUnreachableException;
 import java.net.SocketAddress;
-import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
 import java.util.Arrays;
@@ -35,8 +35,10 @@ import dev.akashic.voicechat.common.AkashicVoiceChatSoundResetPacket;
 import dev.akashic.voicechat.common.AkashicVoiceChatSoundResetV3Packet;
 import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
 import dev.akashic.voicechat.common.StreamEpochTracker;
+import dev.akashic.voicechat.common.UdpSockets;
 import dev.akashic.voicechat.common.VoiceCapabilities;
 import dev.akashic.voicechat.common.WireProtocol;
+import dev.akashic.voicechat.common.codec.OpusCodecFactory;
 import dev.akashic.voicechat.common.crypto.HandshakeProof;
 import dev.akashic.voicechat.common.crypto.SessionCrypto;
 import dev.akashic.voicechat.common.crypto.SessionKeys;
@@ -59,6 +61,7 @@ public final class VoiceClient {
     private static final long MAINTENANCE_SLEEP_MILLIS = 20L;
     /** Used while somebody is being heard, so frames reach the output on time. */
     private static final long PLAYOUT_SLEEP_MILLIS = 5L;
+    private static final long MAINTENANCE_WARNING_NANOS = 10_000_000_000L;
     static final int MAX_DECODER_STREAMS = 256;
     private static final long STREAM_IDLE_NANOS = 30_000_000_000L;
     private static final long MIC_SUPERVISION_MILLIS = 50L;
@@ -102,6 +105,8 @@ public final class VoiceClient {
     private AudioPlayback playback;
     private Thread receiveThread;
     private Thread maintenanceThread;
+    // Used only by the maintenance thread.
+    private long lastMaintenanceWarningNanos = System.nanoTime() - MAINTENANCE_WARNING_NANOS;
     private Thread micThread;
 
     private volatile boolean running;
@@ -149,6 +154,7 @@ public final class VoiceClient {
         if (running || closed) return;
         socket = new DatagramSocket();
         serverAddress = new java.net.InetSocketAddress(serverHost, serverPort);
+        UdpSockets.enlargeBuffers(socket, UdpSockets.CLIENT_BUFFER_BYTES);
         socket.connect(serverAddress);
         outboundPacket.setSocketAddress(serverAddress);
         clientNonce = newNonce();
@@ -182,18 +188,11 @@ public final class VoiceClient {
         authenticated = false;
         stopMicCapture();
         if (socket != null) socket.close();
-        if (receiveThread != null) receiveThread.interrupt();
         if (maintenanceThread != null) maintenanceThread.interrupt();
-        // The microphone thread is not interrupted. It may be loading the Opus library, and on Java 8 that would
-        // disable native Opus until the game restarts. It sees "running" and closes a late device by itself.
-        for (DecoderStream stream : decoderStreams.values()) {
-            try {
-                stream.close();
-            } catch (RuntimeException ignored) {
-                // best-effort shutdown
-            }
-        }
-        decoderStreams.clear();
+        // The other two are not interrupted. Either may be loading the Opus library, and an interrupted load would
+        // disable native Opus until the game restarts. The closed socket ends the receive thread, and the microphone
+        // thread sees "running" and closes a late device by itself.
+        clearDecoderStreams();
         SessionCrypto currentCrypto = crypto;
         crypto = null;
         if (currentCrypto != null) currentCrypto.close();
@@ -251,8 +250,14 @@ public final class VoiceClient {
             try {
                 socket.receive(packet);
                 handleDatagram(packet);
-            } catch (SocketException e) {
-                if (running) AkashicVoiceChat.LOG.warn("Voice client socket error", e);
+            } catch (PortUnreachableException noServer) {
+                // Nothing listens there right now, such as while the server restarts. The handshake keeps trying.
+                if (running) AkashicVoiceChat.LOG.debug("Voice server port is unreachable");
+                UdpSockets.pauseAfterFailure();
+            } catch (IOException e) {
+                if (!running || socket.isClosed()) return;
+                AkashicVoiceChat.LOG.warn("Voice client socket error", e);
+                UdpSockets.pauseAfterFailure();
             } catch (Throwable t) {
                 if (running) AkashicVoiceChat.LOG.warn("Voice client packet handling failed", t);
             }
@@ -267,45 +272,41 @@ public final class VoiceClient {
                 return;
             }
             long now = System.nanoTime();
-            if (freshBootstrapRequired) continue;
-            HandshakeStage stage = handshakeStage;
-            if (stage == HandshakeStage.HELLO) {
-                long timeout = recoveryHandshake ? RECOVERY_HANDSHAKE_TIMEOUT_NANOS : HANDSHAKE_TIMEOUT_NANOS;
-                if (now - stageSinceNanos >= timeout) {
-                    if (recoveryHandshake) {
-                        requireFreshBootstrap();
-                        continue;
-                    }
-                    resetHandshake(now, false);
+            try {
+                maintain(now);
+            } catch (RuntimeException | LinkageError failure) {
+                // This thread sends the keepalives and drains every voice, so one failure must not end it.
+                if (now - lastMaintenanceWarningNanos >= MAINTENANCE_WARNING_NANOS) {
+                    lastMaintenanceWarningNanos = now;
+                    AkashicVoiceChat.LOG.warn("Voice client maintenance failed; it goes on", failure);
                 }
-                if (now - lastHandshakeAttemptNanos >= HANDSHAKE_RETRY_NANOS) sendHello();
-                continue;
             }
-            if (stage == HandshakeStage.AUTH_RESPONSE) {
-                long timeout = recoveryHandshake ? RECOVERY_HANDSHAKE_TIMEOUT_NANOS : HANDSHAKE_TIMEOUT_NANOS;
-                if (now - stageSinceNanos >= timeout) {
-                    if (recoveryHandshake) {
-                        requireFreshBootstrap();
-                        continue;
-                    }
-                    resetHandshake(now, false);
-                    continue;
-                }
-                if (now - lastHandshakeAttemptNanos >= HANDSHAKE_RETRY_NANOS) sendAuthResponse();
-                continue;
-            }
+        }
+    }
 
-            sendCapabilities(now);
-            drainDecoderStreams(now);
-            if (now - lastServerPacketNanos >= SERVER_TIMEOUT_NANOS) {
-                AkashicVoiceChat.LOG.warn("Voice server timed out; restarting secure handshake");
-                resetHandshake(now, true);
-                continue;
+    private void maintain(long now) {
+        if (freshBootstrapRequired) return;
+        HandshakeStage stage = handshakeStage;
+        if (stage != HandshakeStage.AUTHENTICATED) {
+            long timeout = recoveryHandshake ? RECOVERY_HANDSHAKE_TIMEOUT_NANOS : HANDSHAKE_TIMEOUT_NANOS;
+            if (now - stageSinceNanos >= timeout) {
+                if (recoveryHandshake) requireFreshBootstrap();
+                else resetHandshake(now, false);
+            } else if (now - lastHandshakeAttemptNanos >= HANDSHAKE_RETRY_NANOS) {
+                if (stage == HandshakeStage.HELLO) sendHello();
+                else sendAuthResponse();
             }
-            if (now - lastKeepAliveNanos >= KEEPALIVE_INTERVAL_NANOS) {
-                lastKeepAliveNanos = now;
-                sendKeepAlive();
-            }
+            return;
+        }
+
+        sendCapabilities(now);
+        drainDecoderStreams(now);
+        if (now - lastServerPacketNanos >= SERVER_TIMEOUT_NANOS) {
+            AkashicVoiceChat.LOG.warn("Voice server timed out; restarting secure handshake");
+            resetHandshake(now, true);
+        } else if (now - lastKeepAliveNanos >= KEEPALIVE_INTERVAL_NANOS) {
+            lastKeepAliveNanos = now;
+            sendKeepAlive();
         }
     }
 
@@ -582,7 +583,18 @@ public final class VoiceClient {
         AkashicVoiceChat.LOG.info("Secure voice session authenticated");
     }
 
+    /** Loads the Opus library before the first voice needs it, so that loading does not hold up the receive thread. */
+    private static void warmUpOpus() {
+        try {
+            OpusCodecFactory.createDecoder()
+                .close();
+        } catch (RuntimeException | LinkageError failure) {
+            AkashicVoiceChat.LOG.warn("Opus is unavailable", failure);
+        }
+    }
+
     private void superviseMicrophone() {
+        warmUpOpus();
         long previous = System.nanoTime();
         while (running) {
             try {
@@ -794,8 +806,7 @@ public final class VoiceClient {
             // Final dispatch boundary. An already-dispatched datagram cannot be recalled.
             innerSendBuffer.clear();
             AkashicVoiceChatMicFramePacket.write(innerSendBuffer, nextMicSequence++, payload, length);
-            sealAndSendLocked(currentCrypto);
-            return true;
+            return sealAndSendLocked(currentCrypto);
         }
     }
 
@@ -818,9 +829,7 @@ public final class VoiceClient {
         if (stream == null) return;
         stream.offer(pkt, System.nanoTime(), playback);
         TalkCache.markSpeaking(pkt.senderId);
-        if (count == 1 || count % 250 == 0) {
-            AkashicVoiceChat.LOG.info("Received {} sound frames so far (last seq {})", count, pkt.sequence);
-        }
+        logReceived(count);
     }
 
     private void handleSoundFrame(AkashicVoiceChatSoundFrameV2Packet pkt) {
@@ -829,15 +838,20 @@ public final class VoiceClient {
         if (stream == null) return;
         stream.offer(pkt, System.nanoTime(), playback);
         TalkCache.markSpeaking(pkt.senderId);
-        if (count == 1 || count % 250 == 0) {
-            AkashicVoiceChat.LOG.info("Received {} sound frames so far (last seq {}, bridge-v2)", count, pkt.sequence);
-        }
+        logReceived(count);
+    }
+
+    private static void logReceived(long count) {
+        if (count == 1L) AkashicVoiceChat.LOG.info("Received 1 sound frames so far");
+        else if (count % 3_000L == 0L) AkashicVoiceChat.LOG.debug("Received {} sound frames so far", count);
     }
 
     private DecoderStream streamFor(UUID senderId) {
         synchronized (remoteEpochs) {
             DecoderStream existing = decoderStreams.get(senderId);
             if (existing != null) return existing;
+            // A packet still in flight while the client stops would leave a native decoder open.
+            if (closed) return null;
             if (decoderStreams.size() >= MAX_DECODER_STREAMS) {
                 decoderStreamCapacityDrops.incrementAndGet();
                 return null;
@@ -938,9 +952,13 @@ public final class VoiceClient {
         }
     }
 
-    private void sealAndSendLocked(SessionCrypto currentCrypto) {
-        if (currentCrypto.seal(innerSendBuffer, encryptedSendBuffer)) {
-            sendRawLocked(encryptedSendBuffer);
+    /** @return false when a handshake on another thread closed the session in the meantime, and nothing was sent. */
+    private boolean sealAndSendLocked(SessionCrypto currentCrypto) {
+        try {
+            if (currentCrypto.seal(innerSendBuffer, encryptedSendBuffer)) sendRawLocked(encryptedSendBuffer);
+            return true;
+        } catch (IllegalStateException sessionClosed) {
+            return false;
         }
     }
 

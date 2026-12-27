@@ -41,7 +41,7 @@ public class CommonEvents {
         if (registry != null) {
             registry.onPlayerLogout(event.player.getUniqueID());
             // Broadcast updated roster (one fewer name).
-            registry.broadcastRoster();
+            registry.broadcastRoster(event.player.getUniqueID());
         }
         AkashicVoiceChat.LOG.info("Cleaned up voice state for {}", event.player.getCommandSenderName());
     }
