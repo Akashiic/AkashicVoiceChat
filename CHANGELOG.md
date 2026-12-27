@@ -59,6 +59,7 @@ Open issues of the register (2026-12-27). Evidence: AUTOMATED, plus a developmen
 - Shared version label across RC builds (#2).
 - Android device runs: no capture backend could open a microphone (#18); RC7 output-health poll can kill the playback thread on an LWJGL 3 runtime (`MemoryStack` overflow) (#17).
 - Closed on 2026-12-27: #7 (code audit, the playback buffer pool is bounded) and #15 (CI builds and tests committed source).
+- Closed on 2026-12-27: #2, #4 and #8 (PR 30) and #6 (PR 27).
 
 ## [RC7] — 2026-09-17 — `AV-PREMIUM-HARDENING-RC7-20260917-58` — `c0f9d86c…`
 Installed in the Technic client. Automated gates PASS; live gates open.

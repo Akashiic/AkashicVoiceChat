@@ -7,13 +7,13 @@ Legend - Evidence: LO = LIVE-OBSERVED, ST = STATIC, AU = AUTOMATED, none = no ev
 | # | Title | Type | Sev. | Evidence | Source | Depends on / blocks |
 |---:|---|---|---|---|---|---|
 | 1 | Stable-v1 homologation tracker (pinned) | tracking | - | - | `PROJECT_STATE.md` | umbrella |
-| 2 | Version label is not a build identity (pinned) | provenance | medium | ST + LO | `VERSIONING_AND_PROVENANCE.md` | blocks attribution of all field evidence |
+| 2 | Closed 2026-12-27 (fixed in PR 30). Version label is not a build identity (pinned) | provenance | medium | ST + LO | `VERSIONING_AND_PROVENANCE.md` | blocks attribution of all field evidence |
 | 3 | OpenAL natives unlinked after sound-system reload (pinned) | defect | high | LO (desktop) | F1 | blocks #14; related #5, #17 |
-| 4 | Voice-server timeouts around backend transfers (direct mode) | defect | medium | LO | F2 (H2) | related #9, #10 |
+| 4 | Closed 2026-12-27 (fixed in PR 30; behind Velocity to be checked). Voice-server timeouts around backend transfers (direct mode) | defect | medium | LO | F2 (H2) | related #9, #10 |
 | 5 | Output-recovery events in ordinary sessions | defect | medium | LO | F3 | related #3, #14 |
 | 6 | Closed 2026-12-27 (fixed in PR 27). Missing `modern_fonts.json` ERROR every launch | defect | low | LO | F4 | - |
 | 7 | Closed 2026-12-27 (audited: at most 8 buffers per channel). Audio-thread OOM in `PlaybackChannel.recycleProcessed` | defect | low | LO (once) | F5 | related #3 |
-| 8 | Re-verify carried-over items from CONTINUITY | verification | - | ST | `PROJECT_STATE.md` section 5 | overlaps #3 |
+| 8 | Closed 2026-12-27 (reviewed in PR 30). Re-verify carried-over items from CONTINUITY | verification | - | ST | `PROJECT_STATE.md` section 5 | overlaps #3 |
 | 9 | G1 Controlled backend process restart | gate | - | none live | `HOMOLOGATION.md` | needs #2, #4 |
 | 10 | G2 Two-client WAN listening | gate | - | none live | `HOMOLOGATION.md` | needs #2, #3, #4 |
 | 11 | G3 Acoustic review + AGC/limiter decision | gate | - | none | `HOMOLOGATION.md` | needs #10 |
