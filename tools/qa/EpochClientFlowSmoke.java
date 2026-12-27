@@ -12,6 +12,7 @@ import dev.akashic.voicechat.client.jitter.DecoderStream;
 import dev.akashic.voicechat.common.*;
 import dev.akashic.voicechat.common.codec.*;
 import dev.akashic.voicechat.common.crypto.*;
+import dev.akashic.voicechat.common.recovery.*;
 
 /** Production VoiceClient/crypto/jitter/decoder/playback queue. Only the physical audio sink is fake. */
 public final class EpochClientFlowSmoke {
@@ -39,6 +40,9 @@ public final class EpochClientFlowSmoke {
             run("pcm_pool_returns_all_frames_after_retirement", EpochClientFlowSmoke::pool);
             run("closed_decoder_rejects_late_maintenance_work", EpochClientFlowSmoke::closedDecoder);
             run("new_crypto_session_accepts_epoch_one_again", EpochClientFlowSmoke::rekey);
+            run("lost_frame_comes_back_inside_a_later_packet", EpochClientFlowSmoke::recoveredFrame);
+            run("repeats_need_an_agreement", EpochClientFlowSmoke::unagreedRepeats);
+            run("client_asks_for_repeats_and_answers_requests", EpochClientFlowSmoke::repeatRequests);
             run("maintenance_survives_a_session_closed_by_another_thread", EpochClientFlowSmoke::closedSession);
         } finally { AkashicVoiceChatConfig.setOpusBackend(previous); }
         System.out.println("EPOCH_CLIENT_FLOW_OK scenarios=" + passed);
@@ -106,6 +110,46 @@ public final class EpochClientFlowSmoke {
             set(f.client, "running", false); maintenance.interrupt(); maintenance.join(3000);
             check(!maintenance.isAlive(), "maintenance outlived stop");
         }
+    }
+    static void recoveredFrame() throws Exception {
+        try (Fixture f = new Fixture()) {
+            f.offer(); f.deliver(f.sealCapabilities(VoiceCapabilities.SUPPORTED));
+            f.deliver(f.sealFrame(A, 1, 0));
+            AkashicVoiceChatSoundFrameV2Packet lost = f.frame(A, 1);
+            f.deliver(f.sealRepeating(1, f.frame(A, 2), lost));
+            f.flush(); f.pump();
+            check(f.frames() == 3 && f.streams().get(A).missingCount() == 0, "lost frame was concealed");
+            check(f.client.totalStats().recovered() == 1, "recovery not counted");
+        }
+    }
+    static void unagreedRepeats() throws Exception {
+        try (Fixture f = new Fixture()) {
+            f.offer(); f.deliver(f.sealCapabilities(VoiceCapabilities.STREAM_EPOCHS));
+            AkashicVoiceChatSoundFrameV2Packet first = f.frame(A, 0);
+            f.deliver(f.sealRepeating(1, f.frame(A, 1), first));
+            check(f.streams().isEmpty() && f.client.linkStats() == null, "repeats accepted from a server without them");
+        }
+    }
+    static void repeatRequests() throws Exception {
+        try (Fixture f = new Fixture()) {
+            f.offer(); f.deliver(f.sealCapabilities(VoiceCapabilities.SUPPORTED));
+            for (int i = 0; i < 100; i++) { byte[] packet = f.sealFrame(A, 1, i); if (i % 10 != 5) f.deliver(packet); }
+            call(f.client, "sendKeepAlive", new Class<?>[0]);
+            check(f.sent().get() == AkashicVoiceChatWirePacketType.KEEPALIVE, "keepalive first");
+            ByteBuffer request = f.sent();
+            check(request.get() == AkashicVoiceChatWirePacketType.REPEAT_REQUEST && RepeatRequestPacket.read(request) > 0, "loss not reported");
+            check(f.client.linkStats().incomingLoss() > 0.01, "loss not shown");
+
+            f.mic(1); check(f.sent().get() == AkashicVoiceChatWirePacketType.MIC_FRAME, "repeated without a request");
+            ByteBuffer ask = ByteBuffer.allocate(8); RepeatRequestPacket.write(ask, 1); f.deliver(f.seal(ask));
+            f.mic(2); check(f.sent().get() == AkashicVoiceChatWirePacketType.MIC_FRAME, "no earlier frame is known yet");
+            f.mic(3); ByteBuffer packet = f.sent();
+            check(packet.get() == AkashicVoiceChatWirePacketType.REPEATED_FRAMES, "request ignored");
+            List<RepeatedFrame> frames = RepeatedFramesPacket.read(packet);
+            check(frames.size() == 1 && frames.get(0).data()[frames.get(0).offset()] == 2, "wrong frame repeated");
+            dev.akashic.voicechat.client.MicGate.setMuted(true); dev.akashic.voicechat.client.MicGate.setMuted(false);
+            f.mic(4); check(f.sent().get() == AkashicVoiceChatWirePacketType.MIC_FRAME, "speech from before the mute was sent again");
+        } finally { dev.akashic.voicechat.client.MicGate.setMode(dev.akashic.voicechat.client.MicGate.Mode.PTT); }
     }
     static void resets() throws Exception {
         try (Fixture f = new Fixture()) {
@@ -243,6 +287,27 @@ public final class EpochClientFlowSmoke {
             Long current=encoderEpochs.get(sender);
             if(current==null||current.longValue()!=epoch){OpusEncoder old=encoders.remove(sender);if(old!=null)old.close();encoderEpochs.put(sender,epoch);}
             ByteBuffer b=ByteBuffer.allocate(1500);new AkashicVoiceChatSoundFrameV3Packet(epoch,frame(sender,sequence)).write(b);return seal(b);
+        }
+        byte[] sealRepeating(long epoch,AkashicVoiceChatSoundFrameV2Packet packet,AkashicVoiceChatSoundFrameV2Packet earlier) {
+            FrameRepeater repeater=new FrameRepeater();long now=System.nanoTime();repeater.request(1,now);
+            ByteBuffer first=ByteBuffer.allocate(1500),second=ByteBuffer.allocate(1500);
+            new AkashicVoiceChatSoundFrameV3Packet(epoch,earlier).write(first);new AkashicVoiceChatSoundFrameV3Packet(epoch,packet).write(second);
+            repeater.repeat(packet.senderId,epoch,earlier.sequence,earlier.opusData,first,now);
+            return seal(repeater.repeat(packet.senderId,epoch,packet.sequence,packet.opusData,second,now));
+        }
+        /** Next packet from the client, decrypted. */
+        ByteBuffer sent()throws Exception {
+            DatagramPacket packet=new DatagramPacket(new byte[1500],1500);server.receive(packet);
+            ByteBuffer plain=ByteBuffer.allocate(1500);
+            check(serverCrypto.open(ByteBuffer.wrap(packet.getData(),0,packet.getLength()),plain),"client packet failed AEAD");
+            return plain;
+        }
+        private Object sink;
+        void mic(int number)throws Exception {
+            dev.akashic.voicechat.client.MicGate.setMode(dev.akashic.voicechat.client.MicGate.Mode.ALWAYS);
+            if(sink==null)sink=call(client,"createCaptureSink",new Class<?>[]{SessionCrypto.class},clientCrypto);
+            byte[] opus=new byte[20];Arrays.fill(opus,(byte)number);
+            check(((MicCapture.FrameSink)sink).sendAuthorizedFrame(number,opus,opus.length,dev.akashic.voicechat.client.MicGate.transmissionState()),"frame refused");
         }
         byte[] sealReset(UUID sender,long epoch) {
             ByteBuffer b=ByteBuffer.allocate(1500);new AkashicVoiceChatSoundResetV3Packet(sender,epoch).write(b);return seal(b);

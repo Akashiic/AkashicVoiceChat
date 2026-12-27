@@ -42,11 +42,11 @@ final class GatewayEpoch06Test {
     }
     @Test void unknownCapabilitiesAreIgnoredAndMalformedOnesProduceNoAck()throws Exception{
         try(Fixture f=new Fixture()){
-            Peer a=f.peer("A","one"),b=f.peer("B","two");f.join(a,b);assertEquals(0,negotiate(b,2));
+            Peer a=f.peer("A","one"),b=f.peer("B","two");f.join(a,b);assertEquals(0,negotiate(b,4));
             a.mic(1);assertEquals(1,b.group().sequence);
             ByteBuffer invalid=ByteBuffer.allocate(5).put(AkashicVoiceChatWirePacketType.CAPABILITIES).putInt(-1);send(b,invalid);b.silence();
             ByteBuffer shortPacket=ByteBuffer.allocate(3).put(AkashicVoiceChatWirePacketType.CAPABILITIES).putShort((short)1);send(b,shortPacket);b.silence();
-            assertEquals(1,negotiate(b,3));a.mic(2);assertEquals(2,epoch(b).frame.sequence);f.healthy();
+            assertEquals(VoiceCapabilities.SUPPORTED,negotiate(b,VoiceCapabilities.SUPPORTED|4));a.mic(2);assertEquals(2,epoch(b).frame.sequence);f.healthy();
         }
     }
     @Test void spatialDistanceWhisperAndOpusArePreserved()throws Exception{

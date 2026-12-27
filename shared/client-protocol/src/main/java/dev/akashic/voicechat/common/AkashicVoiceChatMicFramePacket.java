@@ -3,6 +3,7 @@ package dev.akashic.voicechat.common;
 import java.nio.ByteBuffer;
 
 import dev.akashic.voicechat.common.codec.AudioFormatSpec;
+import dev.akashic.voicechat.common.recovery.RepeatedFrame;
 
 public final class AkashicVoiceChatMicFramePacket {
 
@@ -27,6 +28,11 @@ public final class AkashicVoiceChatMicFramePacket {
         byte[] data = buf.array();
         buf.position(buf.limit());
         return new AkashicVoiceChatMicFramePacket(seq, data, offset, len);
+    }
+
+    /** The earlier frame that came along with this one. */
+    public AkashicVoiceChatMicFramePacket repeated(RepeatedFrame frame) {
+        return new AkashicVoiceChatMicFramePacket(sequence - frame.distance(), frame.data(), frame.offset(), frame.length());
     }
 
     public static void write(ByteBuffer buf, int sequence, byte[] opusData, int opusOffset, int opusLength) {

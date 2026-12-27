@@ -14,6 +14,7 @@ public final class ReplayWindow {
     // A ring: the bit of a counter is its remainder, so moving the window only clears the bits it passes.
     private final long[] seen = new long[WINDOW_BITS / Long.SIZE];
     private long highest = -1L;
+    private long accepted;
 
     public synchronized boolean canAccept(long counter) {
         if (counter < 0L) return false;
@@ -32,6 +33,7 @@ public final class ReplayWindow {
             highest = counter;
         }
         seen[word(counter)] |= bit(counter);
+        accepted++;
         return true;
     }
 
@@ -39,8 +41,13 @@ public final class ReplayWindow {
         return highest;
     }
 
+    synchronized SessionCrypto.Received received() {
+        return new SessionCrypto.Received(highest + 1L, accepted);
+    }
+
     public synchronized void reset() {
         highest = -1L;
+        accepted = 0L;
         Arrays.fill(seen, 0L);
     }
 

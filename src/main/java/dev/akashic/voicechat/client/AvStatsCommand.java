@@ -1,5 +1,6 @@
 package dev.akashic.voicechat.client;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -50,6 +51,7 @@ public final class AvStatsCommand extends CommandBase {
                 "akashicvoicechat.stats.total",
                 total.played(),
                 total.concealed(),
+                total.recovered(),
                 total.late(),
                 total.interruptions()));
         sender.addChatMessage(
@@ -58,6 +60,15 @@ public final class AvStatsCommand extends CommandBase {
                 total.skipped(),
                 total.duplicate(),
                 total.resync()));
+        LinkStats link = client.linkStats();
+        if (link != null) {
+            sender.addChatMessage(
+                new ChatComponentTranslation(
+                    "akashicvoicechat.stats.link",
+                    String.format(Locale.ROOT, "%.1f%%", 100.0 * link.incomingLoss()),
+                    link.repeatedToUs(),
+                    link.repeatedByUs()));
+        }
         for (Map.Entry<UUID, PlayoutStats> talker : client.talkerStats()
             .entrySet()) {
             PlayoutStats stats = talker.getValue();
@@ -67,6 +78,7 @@ public final class AvStatsCommand extends CommandBase {
                     name(talker.getKey()),
                     stats.played(),
                     stats.concealed(),
+                    stats.recovered(),
                     stats.late(),
                     stats.interruptions(),
                     stats.prebufferMillis(),
