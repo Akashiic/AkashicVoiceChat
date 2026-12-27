@@ -4,7 +4,7 @@
 
 **Voz por proximidade, grupos e áudio espacial para Minecraft 1.7.10**
 
-Forge 10.13.4.1614 · Java 8 · Opus 48 kHz · Rede Akashic
+Forge 10.13.4.1614 · Java 21 · Opus 48 kHz · Rede Akashic
 
 [Primeiros passos](#primeiros-passos) · [Migração](docs/MIGRATION.md) · [Compilação](#compilação) · [Documentação](#documentação)
 
@@ -54,7 +54,7 @@ Com o [AkashicMixer](https://github.com/Akashiic/AkashicMixer) instalado no clie
 
 | Componente | Ambiente | Função |
 | --- | --- | --- |
-| Mod Forge | Minecraft 1.7.10 · Java 8 no cliente | Voz local e servidor direto, com Java 21 como alvo no Crucible |
+| Mod Forge | Minecraft 1.7.10 · Java 21 no cliente e no servidor | Voz local e servidor direto no Crucible |
 | Gateway | Velocity 4.0.0 · Java 25 | Sessões UDP, grupos entre servidores, rádio e moderação |
 | Bridge | Paper 1.21.1 · Java 21 | Integração bidirecional com a API pública do Simple Voice Chat |
 
@@ -64,7 +64,7 @@ O áudio usa Opus mono a 48 kHz, quadros de 20 ms e taxa padrão de 48 kbit/s. N
 
 ## Compilação
 
-Use o Gradle Wrapper na raiz do repositório com JDK 21. O mod Forge gera bytecode Java 8. Confira os JDKs adicionais e os testes em [Build e QA](docs/BUILD_AND_QA.md).
+Use o Gradle Wrapper na raiz do repositório com JDK 21. O mod Forge gera bytecode Java 21 e não abre em versões anteriores do Java. Confira os JDKs adicionais e os testes em [Build e QA](docs/BUILD_AND_QA.md).
 
 ```bash
 # Mod Forge em build/libs/

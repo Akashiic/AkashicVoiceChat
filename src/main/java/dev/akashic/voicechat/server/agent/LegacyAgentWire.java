@@ -12,7 +12,7 @@ import dev.akashic.voicechat.common.crypto.HandshakeProof;
 import dev.akashic.voicechat.common.crypto.HkdfSha256;
 import dev.akashic.voicechat.common.crypto.SessionKeys;
 
-/** Java 8 codec for the exact Agent v1 wire spoken by the Velocity Gateway. */
+/** Codec for the exact Agent v1 wire spoken by the Velocity Gateway. */
 final class LegacyAgentWire {
 
     static final int MAGIC = 0x41564147;

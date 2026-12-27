@@ -3,7 +3,7 @@
   "modList": [{
     "modid": "${modId}",
     "name": "${modName}",
-    "description": "Low-latency spatial Opus voice for Minecraft 1.7.10, built for Java 8 clients and modern Java servers.",
+    "description": "Low-latency spatial Opus voice for Minecraft 1.7.10, built for Java 21.",
     "version": "${modVersion}",
     "mcversion": "${minecraftVersion}",
     "url": "",

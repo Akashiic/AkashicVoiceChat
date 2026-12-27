@@ -1,11 +1,16 @@
-"""Compile recovery regression tests with an actual JDK 8; never open audio hardware."""
+"""Compile recovery regression tests with a JDK 21, the Java of the modpack; never open audio hardware.
+
+Run `./gradlew assemble qaClasspath` first: it builds the classes and writes the class paths used here.
+"""
 from pathlib import Path
-import argparse, hashlib, json, os, shutil, subprocess, re
+from concurrent.futures import ThreadPoolExecutor
+import argparse, hashlib, json, os, subprocess, re
 
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('label')
 parser.add_argument('--all-smokes', action='store_true')
+parser.add_argument('--jobs', type=int, default=min(3, os.cpu_count() or 1), help='programs to run at the same time')
 args = parser.parse_args()
 if not args.label.replace('-', '').replace('_', '').isalnum():
     parser.error('invalid label')
@@ -17,20 +22,32 @@ def save():
     temporary.write_text(json.dumps(status, indent=2), encoding='utf-8')
     temporary.replace(run / 'status.json')
 save()
-homes = [Path(os.environ['JAVA8_HOME'])] if os.environ.get('JAVA8_HOME') else []
-homes += sorted(Path('C:/Program Files/Java').glob('jdk*'))
+homes = [Path(os.environ[name]) for name in ('JAVA21_HOME', 'JAVA_HOME', 'JAVA_HOME_21_X64') if os.environ.get(name)]
+for folder in ('C:/Program Files/Eclipse Adoptium', 'C:/Program Files/Java', '/usr/lib/jvm'):
+    homes += sorted(Path(folder).glob('*21*'))
 java_home = None
 for home in homes:
     executable = home / 'bin' / ('javac.exe' if os.name == 'nt' else 'javac')
     if executable.is_file():
         result = subprocess.run([str(executable), '-version'], capture_output=True, timeout=10)
-        if b'javac 1.8.' in result.stdout + result.stderr:
+        if b'javac 21' in result.stdout + result.stderr:
             java_home = home
             break
 if java_home is None:
-    status.update(state='BLOCKED', reason='Set JAVA8_HOME to an actual JDK 8')
+    status.update(state='BLOCKED', reason='Set JAVA21_HOME to a JDK 21')
     save()
     raise SystemExit(2)
+def gradle_path(name):
+    """A class path written by the Gradle task qaClasspath."""
+    file = root / 'build/qa' / (name + '-classpath.txt')
+    if not file.is_file():
+        status.update(state='BLOCKED', reason='Run ./gradlew assemble qaClasspath first')
+        save()
+        raise SystemExit(2)
+    return file.read_text().strip()
+
+
+libraries = gradle_path('compile')
 client = 'src/main/java/dev/akashic/voicechat/client/'
 sources = [client + 'VoiceClient.java', client + 'MicCapture.java',
            client + 'jitter/OpusJitterBuffer.java', 'tools/qa/MicSequenceRecoverySmoke.java']
@@ -58,7 +75,8 @@ for name in sources:
 classes = run / 'classes'
 classes.mkdir()
 classpath = os.pathsep.join([str(classes), str(root / 'build/classes/java/main'),
-    str(root / 'build/resources/main'), (root / 'audit/compile-classpath.txt').read_text().strip()])
+    str(root / 'build/classes/java/injectedTags'),
+    str(root / 'build/resources/main'), libraries])
 java = str(java_home / 'bin' / ('java.exe' if os.name == 'nt' else 'java'))
 javac = str(java_home / 'bin' / ('javac.exe' if os.name == 'nt' else 'javac'))
 commands = [[javac, '-encoding', 'UTF-8', '-sourcepath', '', '-implicit:none',
@@ -69,6 +87,7 @@ if (root / 'tools/qa/MicCaptureSessionSmoke.java').is_file():
         'dev.akashic.voicechat.client.audio.capture.MicCaptureSessionSmoke'])
 commands.append([java, '-cp', classpath, 'dev.akashic.voicechat.client.audio.capture.MicAutoDetectSmoke'])
 commands.append([java, '-cp', classpath, 'dev.akashic.voicechat.client.MicSupervisionSmoke'])
+openal = []
 if args.all_smokes:
     for name in sources:
         path = root / name
@@ -83,26 +102,57 @@ if args.all_smokes:
         cp = classpath
         if path.stem == 'CodecBackendStrictSmoke':
             cp = os.pathsep.join(item for item in classpath.split(os.pathsep) if 'opus-jni-rust' not in item)
+        if path.stem.startswith('OpenAl'):
+            openal.append(main)
+            continue
         commands.append([java, '-cp', cp, main])
     commands.append([java, '-cp', classpath, 'CodecBackendSmoke', 'java', 'java-concentus'])
+if openal:
+    # Sound runs on the LWJGL 3 of the modpack, with OpenAL Soft's silent device.
+    launcher = run / 'launcher'
+    launcher.mkdir()
+    asm = gradle_path('asm')
+    subprocess.run([javac, '-nowarn', '-cp', asm, '-d', str(launcher), str(root / 'tools/qa/Lwjgl3Launcher.java')], check=True)
+    old = [item for item in classpath.split(os.pathsep) if not Path(item).name.startswith('lwjgl')]
+    modern = os.pathsep.join(old + [gradle_path('lwjgl3')])
+    for main in openal:
+        commands.append([java, '-cp', asm + os.pathsep + str(launcher), 'Lwjgl3Launcher', modern, main])
 status['compile_source_count'] = len(inputs)
-status['test_mains'] = [command[3:] for command in commands[1:]]
+status['test_mains'] = [command[-1:] if 'Lwjgl3Launcher' in command else command[3:] for command in commands[1:]]
+
+
+def execute(command):
+    """Runs one step; its output is kept apart so that parallel steps do not mix in the log."""
+    try:
+        done = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120,
+                              env={'ALSOFT_DRIVERS': 'null', **os.environ})
+        return done.returncode, done.stdout
+    except subprocess.TimeoutExpired as error:
+        return 124, (error.stdout or b'') + b'\nTIMEOUT after 120 s\n'
+
+
 try:
     with (run / 'qa.log').open('wb') as log:
-        for index, command in enumerate(commands):
-            status.update(state='RUNNING', step=index, executable=command[0])
+        status.update(state='COMPILING', executable=javac)
+        save()
+        code, output = execute(commands[0])
+        log.write(output)
+        failed = ['javac'] if code else []
+        if not failed:
+            status['state'] = 'RUNNING'
             save()
-            result = subprocess.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, timeout=120)
-            log.flush()
-            status['exit_code'] = result.returncode
-            if result.returncode:
-                status['state'] = 'FAIL'
-                break
-        else:
-            status['state'] = 'PASS'
+            with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+                for main, (code, output) in zip(status['test_mains'], pool.map(execute, commands[1:])):
+                    log.write(('\n=== %s exit=%d\n' % (' '.join(main), code)).encode())
+                    log.write(output)
+                    if code:
+                        failed.append(' '.join(main))
+        status.update(state='FAIL' if failed else 'PASS', failed=failed, exit_code=1 if failed else 0)
 except Exception as error:
     status.update(state='ERROR', error=repr(error), exit_code=2)
 finally:
     save()
+for name in status.get('failed', []):
+    print('FAILED', name)
 print('MIC_RECOVERY_QA', status['state'], str(run / 'status.json'), flush=True)
 raise SystemExit(status.get('exit_code', 1))

@@ -5,9 +5,9 @@ Status: design baseline for the 1.7.10 client/server and future cross-version ga
 ## Non-negotiable runtime contract
 
 - Minecraft client: 1.7.10 / Forge 10.13.4.1614.
-- Client bytecode: Java 8 (`class` major version 52).
-- Client source baseline: Java 8 syntax; no Jabel/JVM-downgraded APIs required.
-- Client renderer/audio integration: LWJGL2-compatible surface; lwjgl3ify is supported, never required.
+- Client bytecode: Java 21 (`class` major version 65), since TEOF 7.9 starts on nothing older.
+- Client source baseline: Java 21 language and library, without preview features.
+- Client renderer/audio integration: LWJGL2-compatible surface; TEOF 7.9 runs it through lwjgl3ify on LWJGL 3.
 - Dedicated Forbidden backend: Crucible 1.7.10, Java 21 permitted and expected in production.
 - Voice codec: Opus, 48 kHz, mono, 20 ms frames (960 samples/frame).
 - Default codec implementation: pure-Java Concentus compiled for Java 8.
@@ -23,7 +23,7 @@ Status: design baseline for the 1.7.10 client/server and future cross-version ga
 `gateway` (Java 21) owns cross-server routing, policy, metrics and protocol adapters.
 `bridge-svc` (Java 21) owns Simple Voice Chat interoperability through its public API.
 
-The Java 8 client must never depend on gateway, Paper, Velocity, Simple Voice Chat,
+The Forge client must never depend on gateway, Paper, Velocity, Simple Voice Chat,
 GTNHLib, Angelica, Hodgepodge, UniMixins, GeckoLib or other modpack-specific libraries.
 
 ## Hot-path rules

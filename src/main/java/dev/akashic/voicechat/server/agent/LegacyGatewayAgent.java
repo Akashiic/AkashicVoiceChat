@@ -15,7 +15,7 @@ import dev.akashic.voicechat.AkashicVoiceChat;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 import dev.akashic.voicechat.server.PlayerStateRegistry;
 
-/** Outbound-only Java 8 backend Agent for Crucible/Forge 1.7.10. */
+/** Outbound-only backend Agent for Crucible/Forge 1.7.10. */
 final class LegacyGatewayAgent implements AutoCloseable {
 
     private final String backendId;

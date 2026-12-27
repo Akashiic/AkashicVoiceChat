@@ -17,8 +17,8 @@ The owner is Gabriel (GitHub `Akashiic`, Rede Akashic). Conversation with him is
 - Never commit secrets: session secrets, agent PSKs, tokens, production host/port, player identifiers. Redact before importing logs.
 - Do not commit JARs, ZIPs, raw client logs or audio captures. Record SHA-256 hashes instead.
 - Never `reset`, `clean` or `stash` changes you did not create. Preserve `docs/evidence/**` as written.
-- Keep `src/` and `shared/client-protocol/` on Java 8 bytecode (class major 52); modern dependencies stay under `platform/`.
-- State plainly what you did **not** run. Builds and QA have not been re-executed in this repository yet (see [`docs/BUILD_AND_QA.md`](docs/BUILD_AND_QA.md)).
+- `src/` and `shared/client-protocol/` are Java 21 (class major 65), the runtime of TEOF 7.9 and of the Crucible servers. Never emit newer classes (`build.gradle.kts` pins the release), and keep platform dependencies under `platform/`.
+- State plainly what you did **not** run. How to build and run the QA: [`docs/BUILD_AND_QA.md`](docs/BUILD_AND_QA.md).
 
 ## When a gate or issue changes
 
