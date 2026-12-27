@@ -29,7 +29,7 @@ The reverb level comes from the lowest C50 the player accepts, not from a preset
 | `natural` (default) | 9 dB | 4 / 9 blocks |
 | `cinematic` | 6 dB | 3.4 / 7.5 blocks |
 
-Rendered check for `natural` with a 2.6 s tail: 11.6 dB at 4 blocks and 11.5 dB at 40, so the voice is a little clearer than the limit asks. The slot gain was measured on OpenAL Soft 1.25.2. Another OpenAL implementation may differ by a few dB.
+Rendered check for `natural` with a 2.6 s tail: 11.1 dB at 4 blocks and 11.0 dB at 40, so the voice is a little clearer than the limit asks. The slot gain was measured on OpenAL Soft 1.25.2. Another OpenAL implementation may differ by a few dB.
 
 ## Settings
 

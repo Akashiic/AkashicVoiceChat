@@ -20,8 +20,6 @@ import dev.akashic.voicechat.client.acoustics.VoiceReverb;
  */
 public final class OpenAlReverbClaritySmoke {
 
-    private static final int RATE = 48_000;
-
     private record Case(float level, float decay, float distance) {}
 
     public static void main(String[] args) throws Exception {
@@ -55,8 +53,8 @@ public final class OpenAlReverbClaritySmoke {
 
     private static Process launch(Case scenario, Path folder, int id) throws Exception {
         Path config = folder.resolve(id + ".conf");
-        Files.writeString(config, "[general]\ndrivers=wave\nfrequency=" + RATE
-            + "\nchannels=stereo\nstereo-mode=headphones\nhrtf=false\nsample-type=int16\ndither=false\n[wave]\nfile="
+        Files.writeString(config, "[general]\ndrivers=wave\nchannels=stereo\nstereo-mode=headphones\nhrtf=false"
+            + "\nsample-type=int16\ndither=false\n[wave]\nfile="
             + folder.resolve(id + ".wav").toString().replace('\\', '/') + "\n");
         // Start again exactly as this program was started: directly, or through Lwjgl3Launcher.
         String command = System.getProperty("sun.java.command");
@@ -99,8 +97,10 @@ public final class OpenAlReverbClaritySmoke {
 
     private static double clarity(Path file) throws Exception {
         byte[] bytes = Files.readAllBytes(file);
-        int start = new String(bytes, StandardCharsets.ISO_8859_1).indexOf("data") + 8;
-        ByteBuffer samples = ByteBuffer.wrap(bytes, start, bytes.length - start).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer samples = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        // The device does not always open at 48 kHz, so take the rate from the recording.
+        int early50ms = samples.getInt(24) / 20;
+        samples.position(new String(bytes, StandardCharsets.ISO_8859_1).indexOf("data") + 8);
         double[] energy = new double[samples.remaining() / 4];
         double peak = 0;
         for (int i = 0; i < energy.length; i++) {
@@ -112,7 +112,7 @@ public final class OpenAlReverbClaritySmoke {
         while (energy[direct] < peak * 0.05) direct++;
         double early = 0, late = 0;
         for (int i = direct; i < energy.length; i++) {
-            if (i < direct + RATE / 20) early += energy[i];
+            if (i < direct + early50ms) early += energy[i];
             else late += energy[i];
         }
         return 10 * Math.log10(early / Math.max(late, 1e-3));
