@@ -25,10 +25,15 @@ public final class MicCapture {
         }
     }
 
+    private static final long STALL_NANOS = 5_000_000_000L;
+
     private final FrameSink sink;
     private final String deviceId;
     private volatile MicCaptureSession session;
     private Thread thread;
+    private volatile boolean playerChoice = true;
+    private volatile long startedNanos;
+    private volatile long lastSampleNanos;
 
     public MicCapture(FrameSink sink) {
         this(sink, "");
@@ -41,8 +46,13 @@ public final class MicCapture {
 
     public synchronized void start() throws AudioCaptureException {
         if (isRunning()) return;
-        AudioCaptureDevice opened = AudioCaptureBackends.get()
-            .open(deviceId);
+        start(
+            AudioCaptureBackends.get()
+                .open(deviceId));
+    }
+
+    /** Takes over a device that is already open, and closes it if capture cannot start. */
+    synchronized void start(AudioCaptureDevice opened) {
         final OpusEncoder created;
         try {
             created = OpusCodecFactory.createEncoder();
@@ -54,6 +64,9 @@ public final class MicCapture {
             }
             throw failure;
         }
+        playerChoice = opened.isPlayerChoice();
+        startedNanos = System.nanoTime();
+        lastSampleNanos = startedNanos;
         final MicCaptureSession started = new MicCaptureSession(opened, created);
         Thread worker = new Thread(() -> loop(started), "AkashicVoiceChat-Mic");
         worker.setDaemon(true);
@@ -82,6 +95,19 @@ public final class MicCapture {
     public boolean isRunning() {
         MicCaptureSession current = session;
         return current != null && current.isRunning();
+    }
+
+    /** The device is open but has gone quiet at the driver level. Even a muted microphone keeps sending samples. */
+    boolean isStalled(long nowNanos) {
+        return isRunning() && nowNanos - lastSampleNanos >= STALL_NANOS;
+    }
+
+    long runNanos(long nowNanos) {
+        return nowNanos - startedNanos;
+    }
+
+    boolean isPlayerChoice() {
+        return playerChoice;
     }
 
     public synchronized void stop() {
@@ -119,6 +145,7 @@ public final class MicCapture {
                         continue;
                     }
                     read += n;
+                    lastSampleNanos = System.nanoTime();
                 }
                 if (!current.isRunning()) return;
                 for (int i = 0; i < AudioFormatSpec.FRAME_SAMPLES; i++) {

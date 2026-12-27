@@ -17,6 +17,7 @@ public final class JavaSoundCaptureBackend implements AudioCaptureBackend {
 
     public static final JavaSoundCaptureBackend INSTANCE = new JavaSoundCaptureBackend();
     public static final String ID_PREFIX = "javasound:";
+    static final String SYSTEM_DEFAULT = "<system default>";
 
     private JavaSoundCaptureBackend() {}
 
@@ -25,7 +26,7 @@ public final class JavaSoundCaptureBackend implements AudioCaptureBackend {
         AudioFormat format = captureFormat();
         DataLine.Info lineInfo = new DataLine.Info(TargetDataLine.class, format);
         String mixerName = mixerName(deviceId);
-        Mixer.Info mixerInfo = findMixer(mixerName);
+        Mixer.Info mixerInfo = findMixer(mixerName, lineInfo);
         if (!mixerName.isEmpty() && mixerInfo == null) {
             throw new AudioCaptureException("Selected JavaSound microphone was not found: " + mixerName);
         }
@@ -45,7 +46,7 @@ public final class JavaSoundCaptureBackend implements AudioCaptureBackend {
             }
             line.open(format, AudioFormatSpec.FRAME_BYTES_PCM_S16 * 4);
             line.start();
-            return new Device(line, mixerInfo != null ? mixerInfo.getName() : "<system default>");
+            return new Device(line, mixerInfo != null ? mixerInfo.getName() : SYSTEM_DEFAULT);
         } catch (AudioCaptureException e) {
             throw e;
         } catch (LineUnavailableException e) {
@@ -98,20 +99,25 @@ public final class JavaSoundCaptureBackend implements AudioCaptureBackend {
         return new AudioFormat(AudioFormatSpec.SAMPLE_RATE, 16, AudioFormatSpec.CHANNELS, true, false);
     }
 
-    private static String mixerName(String deviceId) {
+    static String mixerName(String deviceId) {
         if (deviceId == null || deviceId.isEmpty()) return "";
         if (deviceId.startsWith(ID_PREFIX)) return deviceId.substring(ID_PREFIX.length());
         // Compatibility with alpha configs that persisted the raw JavaSound mixer name.
         return deviceId;
     }
 
-    private static Mixer.Info findMixer(String name) throws AudioCaptureException {
+    private static Mixer.Info findMixer(String name, DataLine.Info lineInfo) throws AudioCaptureException {
         if (name == null || name.isEmpty()) return null;
         try {
+            Mixer.Info sameName = null;
             for (Mixer.Info info : AudioSystem.getMixerInfo()) {
-                if (name.equals(info.getName())) return info;
+                if (!name.equals(info.getName())) continue;
+                // An output can share the name of the microphone it belongs to.
+                if (AudioSystem.getMixer(info)
+                    .isLineSupported(lineInfo)) return info;
+                if (sameName == null) sameName = info;
             }
-            return null;
+            return sameName;
         } catch (Throwable failure) {
             rethrowFatal(failure);
             throw new AudioCaptureException("JavaSound device enumeration unavailable", failure);

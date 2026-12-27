@@ -15,6 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 import dev.akashic.voicechat.AkashicVoiceChat;
+import dev.akashic.voicechat.client.audio.capture.AudioCaptureBackends;
+import dev.akashic.voicechat.client.audio.capture.AudioCaptureDevice;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureException;
 import dev.akashic.voicechat.client.jitter.DecoderStream;
 import dev.akashic.voicechat.client.playback.AudioPlayback;
@@ -55,7 +57,12 @@ public final class VoiceClient {
     private static final long MAINTENANCE_SLEEP_MILLIS = 20L;
     static final int MAX_DECODER_STREAMS = 256;
     private static final long STREAM_IDLE_NANOS = 30_000_000_000L;
-    private static final long MIC_RETRY_NANOS = 3_000_000_000L;
+    private static final long MIC_SUPERVISION_MILLIS = 50L;
+    private static final long MIC_SUPERVISION_GAP_NANOS = 1_000_000_000L;
+    private static final long MIC_DEVICE_CHECK_NANOS = 3_000_000_000L;
+    private static final long MIC_IDLE_MILLIS = 2_000L;
+    private static final long MIC_CHOICE_WAIT_NANOS = 30_000_000_000L;
+    private static final long MIC_CHOICE_MAX_WAIT_NANOS = 300_000_000_000L;
 
     private final UUID playerId;
     private final UUID sessionId;
@@ -89,6 +96,7 @@ public final class VoiceClient {
     private AudioPlayback playback;
     private Thread receiveThread;
     private Thread maintenanceThread;
+    private Thread micThread;
 
     private volatile boolean running;
     private volatile boolean authenticated;
@@ -104,8 +112,16 @@ public final class VoiceClient {
     private volatile long lastHandshakeAttemptNanos;
     private volatile long lastKeepAliveNanos;
     private volatile long lastServerPacketNanos;
-    private volatile long lastMicAttemptNanos;
     private volatile boolean micFailureLogged;
+    private final MicRetryPolicy micRetry = new MicRetryPolicy();
+    // Guarded by this. A stop while a device is still opening must win over the late result.
+    private int micGeneration;
+    // Used only by the microphone thread.
+    private String micDevices;
+    private boolean micDevicesChanged;
+    private long lastMicDeviceCheckNanos;
+    private long lastMicChoiceNanos;
+    private long micChoiceWaitNanos;
 
     public VoiceClient(UUID playerId, byte[] masterSecret, InetAddress serverHost, int serverPort) {
         this(playerId, masterSecret, serverHost, serverPort, null);
@@ -143,6 +159,11 @@ public final class VoiceClient {
         maintenanceThread.setDaemon(true);
         maintenanceThread.start();
 
+        // Opening a device can take long, so it never runs on a thread that moves voice or draws the game.
+        micThread = new Thread(this::superviseMicrophone, "AkashicVoiceChat-Mic-Finder");
+        micThread.setDaemon(true);
+        micThread.start();
+
         sendHello();
         AkashicVoiceChat.LOG.info("Voice client started, server={}:{}", serverHost.getHostAddress(), serverPort);
     }
@@ -157,6 +178,8 @@ public final class VoiceClient {
         if (socket != null) socket.close();
         if (receiveThread != null) receiveThread.interrupt();
         if (maintenanceThread != null) maintenanceThread.interrupt();
+        // The microphone thread is not interrupted. It may be loading the Opus library, and on Java 8 that would
+        // disable native Opus until the game restarts. It sees "running" and closes a late device by itself.
         for (DecoderStream stream : decoderStreams.values()) {
             try {
                 stream.close();
@@ -190,10 +213,10 @@ public final class VoiceClient {
 
     public synchronized void restartMicCapture() {
         if (!running || !authenticated) return;
+        AudioCaptureBackends.forgetFailures(dev.akashic.voicechat.config.AkashicVoiceChatConfig.selectedMicDevice());
         stopMicCapture();
-        lastMicAttemptNanos = 0L;
         micFailureLogged = false;
-        startMicCapture();
+        micRetry.retryNow();
     }
 
     public long receivedFrameCount() {
@@ -268,10 +291,6 @@ public final class VoiceClient {
 
             sendCapabilities(now);
             drainDecoderStreams(now);
-            reconcileMicCapture(now);
-            if (micCapture == null && now - lastMicAttemptNanos >= MIC_RETRY_NANOS) {
-                startMicCapture();
-            }
             if (now - lastServerPacketNanos >= SERVER_TIMEOUT_NANOS) {
                 AkashicVoiceChat.LOG.warn("Voice server timed out; restarting secure handshake");
                 resetHandshake(now, true);
@@ -539,7 +558,6 @@ public final class VoiceClient {
             resetHandshake(System.nanoTime(), false);
             return;
         }
-        boolean startMic = false;
         synchronized (handshakeLock) {
             if (handshakeStage != HandshakeStage.AUTH_RESPONSE) return;
             authenticated = true;
@@ -553,49 +571,189 @@ public final class VoiceClient {
             clearArray(clientProof);
             serverNonce = null;
             clientProof = null;
-            startMic = micCapture == null;
         }
         AkashicVoiceChat.LOG.info("Secure voice session authenticated");
-        if (startMic) startMicCapture();
     }
 
-    private synchronized void reconcileMicCapture(long nowNanos) {
+    private void superviseMicrophone() {
+        long previous = System.nanoTime();
+        while (running) {
+            try {
+                Thread.sleep(MIC_SUPERVISION_MILLIS);
+            } catch (InterruptedException e) {
+                return;
+            }
+            long now = System.nanoTime();
+            // After a suspended computer or a long pause every device looks silent. Give it one more round.
+            boolean resumed = now - previous >= MIC_SUPERVISION_GAP_NANOS;
+            previous = now;
+            if (resumed || !authenticated) continue;
+            try {
+                reconcileMicCapture(now);
+                watchMicDevices(now);
+                retryMicChoice(now);
+                if (micCapture == null && micRetry.isDue(now)) startMicCapture();
+            } catch (RuntimeException | LinkageError failure) {
+                micRetry.failed(now);
+                AkashicVoiceChat.LOG.warn("Microphone supervision failed; it will be retried", failure);
+            }
+            previous = System.nanoTime();
+        }
+    }
+
+    private void reconcileMicCapture(long nowNanos) {
         MicCapture current = micCapture;
-        if (current == null || current.isRunning()) return;
-        activeCaptureSink = null;
-        current.stop();
-        if (micCapture == current) micCapture = null;
-        lastMicAttemptNanos = nowNanos;
-    }
-
-    private synchronized void startMicCapture() {
-        if (!running || !authenticated || micCapture != null) return;
-        lastMicAttemptNanos = System.nanoTime();
-        try {
-            MicCapture created = new MicCapture(
-                createCaptureSink(crypto),
-                dev.akashic.voicechat.config.AkashicVoiceChatConfig.selectedMicDevice());
-            created.start();
-            micCapture = created;
-            micFailureLogged = false;
-        } catch (AudioCaptureException | RuntimeException e) {
+        if (current == null) return;
+        boolean stalled = current.isStalled(nowNanos);
+        if (current.isRunning() && !stalled) return;
+        if (stalled) AkashicVoiceChat.LOG.warn("The microphone stopped sending audio; looking for a working one");
+        synchronized (this) {
+            if (micCapture != current) return;
             activeCaptureSink = null;
             micCapture = null;
-            if (!micFailureLogged) {
-                micFailureLogged = true;
-                AkashicVoiceChat.LOG.warn("Microphone unavailable: {}", e.getMessage());
-            } else {
-                AkashicVoiceChat.LOG.debug("Microphone still unavailable: {}", e.getMessage());
+            micRetry.lost(nowNanos, current.runNanos(nowNanos));
+        }
+        current.stop();
+    }
+
+    /** Pick up a microphone that was just plugged in, and return to the player's choice when it is back. */
+    private void watchMicDevices(long nowNanos) {
+        MicCapture current = micCapture;
+        if (current != null && current.isPlayerChoice()) {
+            micDevicesChanged = false;
+            return;
+        }
+        if (micDevices == null || nowNanos - lastMicDeviceCheckNanos >= MIC_DEVICE_CHECK_NANOS) {
+            lastMicDeviceCheckNanos = nowNanos;
+            String devices = AudioCaptureBackends.get()
+                .deviceFingerprint();
+            if (micDevices != null && !micDevices.equals(devices)) {
+                micDevicesChanged = true;
+                AudioCaptureBackends.forgetFailures();
             }
+            micDevices = devices;
+        }
+        if (!micDevicesChanged || (current != null && isSpeaking())) return;
+        micDevicesChanged = false;
+        if (current != null) {
+            AkashicVoiceChat.LOG.info("Audio devices changed; choosing the microphone again");
+            stopMicCapture();
+        }
+        micRetry.retryNow();
+    }
+
+    /** A selected microphone that was only busy never changes the device list, so it is also retried now and then. */
+    private void retryMicChoice(long nowNanos) {
+        MicCapture current = micCapture;
+        if (current == null || current.isPlayerChoice()) return;
+        if (nowNanos - lastMicChoiceNanos < micChoiceWaitNanos || isSpeaking()) return;
+        // The generation comes first: a new selection in the menu changes the configuration and then the generation.
+        int generation;
+        synchronized (this) {
+            generation = micGeneration;
+        }
+        String selected = dev.akashic.voicechat.config.AkashicVoiceChatConfig.selectedMicDevice();
+        if (selected.isEmpty()) return;
+        lastMicChoiceNanos = nowNanos;
+        micChoiceWaitNanos = Math.min(2L * micChoiceWaitNanos, MIC_CHOICE_MAX_WAIT_NANOS);
+        AudioCaptureDevice device;
+        try {
+            device = AudioCaptureBackends.get()
+                .openSelected(selected);
+        } catch (AudioCaptureException stillUnavailable) {
+            return;
+        }
+        synchronized (this) {
+            // The open can take long. The player may have picked another device or started to speak meanwhile.
+            if (generation == micGeneration && !isSpeaking()) {
+                stopMicCapture();
+                generation = micGeneration;
+            } else {
+                generation = -1;
+            }
+        }
+        if (generation < 0) {
+            device.close();
+            return;
+        }
+        AkashicVoiceChat.LOG.info("The selected microphone works again; returning to it");
+        startMicCapture(device, generation);
+    }
+
+    private static boolean isSpeaking() {
+        if (MicGate.mode() == MicGate.Mode.ALWAYS) return false;
+        return MicGate.isPttEngaged() || System.currentTimeMillis() - MicGate.lastTransmitMillis() < MIC_IDLE_MILLIS;
+    }
+
+    private void startMicCapture() {
+        int generation;
+        synchronized (this) {
+            generation = micGeneration;
+        }
+        startMicCapture(null, generation);
+    }
+
+    /**
+     * Runs on the microphone thread. The device opens without this client's monitor, which the game thread needs.
+     *
+     * @param opened a device to use, or null to search for one
+     */
+    private void startMicCapture(AudioCaptureDevice opened, int generation) {
+        MicCapture created;
+        synchronized (this) {
+            SessionCrypto currentCrypto = crypto;
+            if (!running || !authenticated
+                || currentCrypto == null
+                || micCapture != null
+                || generation != micGeneration) {
+                if (opened != null) opened.close();
+                return;
+            }
+            created = new MicCapture(
+                createCaptureSink(currentCrypto),
+                dev.akashic.voicechat.config.AkashicVoiceChatConfig.selectedMicDevice());
+        }
+        String failure = null;
+        try {
+            if (opened != null) created.start(opened);
+            else created.start();
+        } catch (AudioCaptureException | RuntimeException | LinkageError e) {
+            failure = String.valueOf(e.getMessage());
+        }
+        synchronized (this) {
+            if (generation != micGeneration || !running || !authenticated) {
+                created.stop();
+                return;
+            }
+            if (failure == null) {
+                micCapture = created;
+                micFailureLogged = false;
+                lastMicChoiceNanos = System.nanoTime();
+                micChoiceWaitNanos = MIC_CHOICE_WAIT_NANOS;
+                return;
+            }
+            activeCaptureSink = null;
+            micRetry.failed(System.nanoTime());
+        }
+        if (!micFailureLogged) {
+            micFailureLogged = true;
+            AkashicVoiceChat.LOG.warn(
+                "Microphone unavailable: {}. Plug one in or pick it in the voice menu; the search goes on",
+                failure);
+        } else {
+            AkashicVoiceChat.LOG.debug("Microphone still unavailable: {}", failure);
         }
     }
 
     private synchronized void stopMicCapture() {
         MicGate.cancelTouchPtt();
+        micGeneration++;
         activeCaptureSink = null;
         MicCapture capture = micCapture;
         micCapture = null;
-        if (capture != null) capture.stop();
+        if (capture == null) return;
+        micRetry.retryNow();
+        capture.stop();
     }
 
     private MicCapture.FrameSink createCaptureSink(final SessionCrypto expectedCrypto) {
@@ -795,8 +953,6 @@ public final class VoiceClient {
             lastHandshakeAttemptNanos = 0L;
             lastKeepAliveNanos = 0L;
             lastServerPacketNanos = 0L;
-            lastMicAttemptNanos = 0L;
-            micFailureLogged = false;
             SessionCrypto previousCrypto = crypto;
             crypto = null;
             if (previousCrypto != null) previousCrypto.close();

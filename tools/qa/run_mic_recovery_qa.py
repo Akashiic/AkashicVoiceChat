@@ -36,6 +36,10 @@ sources = [client + 'VoiceClient.java', client + 'MicCapture.java',
            client + 'jitter/OpusJitterBuffer.java', 'tools/qa/MicSequenceRecoverySmoke.java']
 optional = [client + 'audio/capture/MicCaptureSession.java', 'tools/qa/MicCaptureSessionSmoke.java']
 sources += [name for name in optional if (root / name).is_file()]
+sources += [client + 'MicRetryPolicy.java', client + 'audio/MicLevelMonitor.java'] + [
+    client + 'audio/capture/' + name + '.java' for name in ('AudioCaptureBackend', 'AudioCaptureBackends',
+    'AudioCaptureDevice', 'AutoCaptureBackend', 'JavaSoundCaptureBackend', 'MicrophoneNames', 'OpenALCaptureBackend')]
+sources += ['tools/qa/MicAutoDetectSmoke.java', 'tools/qa/MicSupervisionSmoke.java']
 if args.all_smokes:
     for base in (root / 'src/main/java', root / 'shared/client-protocol/src/main/java'):
         sources += [path.relative_to(root).as_posix() for path in sorted(base.rglob('*.java'))]
@@ -63,12 +67,15 @@ commands = [[javac, '-encoding', 'UTF-8', '-sourcepath', '', '-implicit:none',
 if (root / 'tools/qa/MicCaptureSessionSmoke.java').is_file():
     commands.append([java, '-cp', classpath,
         'dev.akashic.voicechat.client.audio.capture.MicCaptureSessionSmoke'])
+commands.append([java, '-cp', classpath, 'dev.akashic.voicechat.client.audio.capture.MicAutoDetectSmoke'])
+commands.append([java, '-cp', classpath, 'dev.akashic.voicechat.client.MicSupervisionSmoke'])
 if args.all_smokes:
     for name in sources:
         path = root / name
         if not name.startswith('tools/qa/') or not path.name.endswith('Smoke.java'):
             continue
-        if path.name in ('MicSequenceRecoverySmoke.java', 'MicCaptureSessionSmoke.java'):
+        if path.name in ('MicSequenceRecoverySmoke.java', 'MicCaptureSessionSmoke.java',
+                         'MicAutoDetectSmoke.java', 'MicSupervisionSmoke.java'):
             continue
         text = path.read_text(encoding='utf-8')
         package = re.search(r'^package ([\w.]+);', text, re.MULTILINE)

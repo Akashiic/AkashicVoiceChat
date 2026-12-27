@@ -16,7 +16,7 @@ public final class AudioCaptureBackends {
         AudioCaptureBackend replacement = override;
         if (replacement != null) return replacement;
         String configured = AkashicVoiceChatConfig.captureBackend();
-        if ("javasound".equals(configured)) return JavaSoundCaptureBackend.INSTANCE;
+        if ("javasound".equals(configured)) return AutoCaptureBackend.JAVA_SOUND_ONLY;
         if ("openal".equals(configured)) return OpenALCaptureBackend.INSTANCE;
         return AutoCaptureBackend.INSTANCE;
     }
@@ -26,6 +26,36 @@ public final class AudioCaptureBackends {
         result.add(new AudioCaptureDeviceInfo("", "System default (auto)"));
         appendUnique(result, get().listDevices());
         return Collections.unmodifiableList(result);
+    }
+
+    /** The listed device that live voice would use for a saved id, or null when it is not connected. */
+    public static AudioCaptureDeviceInfo find(String savedId, List<AudioCaptureDeviceInfo> devices) {
+        List<AudioCaptureDeviceInfo> javaSound = new ArrayList<>();
+        for (AudioCaptureDeviceInfo device : devices) {
+            if (device.id()
+                .equals(savedId)) return device;
+            if (device.id()
+                .startsWith(JavaSoundCaptureBackend.ID_PREFIX)) javaSound.add(device);
+        }
+        if (!savedId.startsWith(JavaSoundCaptureBackend.ID_PREFIX)) return null;
+        return MicrophoneNames.find(JavaSoundCaptureBackend.mixerName(savedId), javaSound);
+    }
+
+    /** True for a description that says only "the default device", which a screen should translate. */
+    public static boolean isUnnamedDefault(String description) {
+        return JavaSoundCaptureBackend.SYSTEM_DEFAULT.equals(description);
+    }
+
+    /** Call when the device list changed. */
+    public static void forgetFailures() {
+        AutoCaptureBackend.INSTANCE.forgetFailures();
+        AutoCaptureBackend.JAVA_SOUND_ONLY.forgetFailures();
+    }
+
+    /** Call when the player picks or tests this device. */
+    public static void forgetFailures(String deviceId) {
+        AutoCaptureBackend.INSTANCE.forgetFailures(deviceId);
+        AutoCaptureBackend.JAVA_SOUND_ONLY.forgetFailures(deviceId);
     }
 
     public static void install(AudioCaptureBackend replacement) {

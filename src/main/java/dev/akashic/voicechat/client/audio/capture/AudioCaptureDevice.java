@@ -8,5 +8,10 @@ public interface AudioCaptureDevice {
 
     String description();
 
+    /** True when the player selected this device, so automatic detection must leave it alone. */
+    default boolean isPlayerChoice() {
+        return true;
+    }
+
     void close();
 }

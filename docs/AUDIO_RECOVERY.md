@@ -15,9 +15,31 @@ O Minecraft mantém a propriedade do OpenAL. A voz pausa suas chamadas nativas d
 | Mixer com `recoverEngine` ligado | O Mixer recupera o motor de som. A voz aguarda o retorno. |
 | Mixer com `followDefaultDevice` ativo | O Mixer acompanha mudanças na saída padrão. |
 | Sem a opção correspondente | O cliente de voz pode solicitar a reinicialização do motor de som do Minecraft após confirmar o problema. |
-| Captura OpenAL sem amostras por dois segundos ou com dispositivo inválido | A leitura termina e a sessão de voz pode reabrir o microfone. O teste local de microfone pode precisar ser iniciado de novo. |
+| Captura OpenAL sem amostras por dois segundos ou com dispositivo inválido | A leitura termina e a busca automática abre outro microfone, na voz e no teste local. |
 
 O indicador de saída fica em **O → Configurações → Saída de áudio**. Se o som continuar indisponível, confira a saída padrão do sistema, o volume do Minecraft, o Mixer e o Jade. Um Mixer que anuncia recuperação automática e depois desativa internamente o monitor pode deixar a voz aguardando. Reiniciar o jogo com o fone conectado permite verificar esse caso.
+
+## Como o mod encontra o microfone
+
+Com `captureBackend=auto`, a busca segue esta ordem e para no primeiro que abrir:
+
+1. O microfone escolhido pelo jogador, mesmo que o Windows tenha mudado o número da porta USB no nome.
+2. O padrão do sistema, pelo JavaSound e depois pelo OpenAL.
+3. Os outros dispositivos, com os que têm nome de microfone primeiro e os aplicativos de celular por último.
+
+| Situação | O que acontece |
+| --- | --- |
+| Nenhum microfone abre | A espera entre as buscas cresce: 3, 6, 15, 30 e 60 segundos. |
+| O OpenAL falha | Ele fica em pausa por 2, 5 e depois 10 minutos, porque a tentativa segura o som do jogo. |
+| Um dispositivo é conectado ou removido | A busca recomeça na hora, sem interromper uma fala. |
+| O microfone escolhido estava ocupado ou ausente | O mod usa um substituto e tenta voltar ao escolhido após 30 segundos, com espera crescente até 5 minutos. |
+| O dispositivo abre, mas fica 5 segundos sem enviar amostras | Ele é trocado e vai para o fim da fila: por 10 minutos se nunca enviou nada, por 1 minuto se já tinha funcionado. |
+| Só existem Mixagem estéreo ou cabos de áudio virtuais | Nada é aberto. O jogador ainda pode escolher um deles no menu. |
+| A Mixagem estéreo é o padrão do Windows, mas há outros dispositivos | O JavaSound não informa qual é o padrão, então o mod o respeita. Troque o padrão no Windows ou escolha o microfone no menu. |
+
+Um microfone mudo continua enviando amostras, por isso o silêncio não provoca troca. A configuração salva nunca é alterada pela busca. Em modpacks, deixe `selectedMicMixer` vazio: o nome do microfone de quem montou o pacote não existe nos outros computadores.
+
+A busca foi testada com dispositivos simulados (`MicAutoDetectSmoke` e `MicSupervisionSmoke`). Faltam os testes com microfones físicos no Windows e no Android.
 
 ## Auditoria de 16 de dezembro de 2026
 
