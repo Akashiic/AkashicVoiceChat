@@ -33,6 +33,8 @@ import dev.akashic.voicechat.client.gui.GuiVoiceChatHub;
 import dev.akashic.voicechat.client.keybinds.AkashicVoiceChatKeybinds;
 import dev.akashic.voicechat.client.keybinds.PttInputBridge;
 import dev.akashic.voicechat.client.playback.AudioPlayback;
+import dev.akashic.voicechat.client.spatial.DistanceCurve;
+import dev.akashic.voicechat.client.spatial.SpatialSceneSampler;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 import dev.akashic.voicechat.network.AkashicVoiceChatChannel;
 import dev.akashic.voicechat.network.packets.AkashicVoiceChatPacketInviteNotify;
@@ -261,7 +263,7 @@ public final class ClientVoiceBootstrap {
         // PTT tick reconciliation remains as a fallback for missed raw input events.
         PttInputBridge.syncNow();
 
-        // Listener position + audio config update.
+        // Audio config update. Positions follow the rendered frames, in onRenderTick.
         AudioPlayback p = AudioPlayback.get();
         if (p == null) return;
         p.setMixerFollowsDefault(MixerBridge.handles("DEFAULT_CHANGED"));
@@ -283,6 +285,7 @@ public final class ClientVoiceBootstrap {
         }
         p.setMaxDistance(AkashicVoiceChatConfig.voiceRadius());
         p.setReferenceDistance((float) AkashicVoiceChatConfig.referenceDistance());
+        p.setDistanceCurve(DistanceCurve.fromConfig(AkashicVoiceChatConfig.distanceCurve()));
         p.setDeafened(MicGate.isDeafened() || MixerBridge.gain() == 0F);
         p.setListenerGain((float) AkashicVoiceChatConfig.playbackVolume() * MixerBridge.gain());
         boolean spatial = "normal".equals(AkashicVoiceChatConfig.audio3dMode());
@@ -300,9 +303,15 @@ public final class ClientVoiceBootstrap {
                     p.heardVoices(),
                     AkashicVoiceChatConfig.acousticSettings()));
         }
-        float pitchRad = (float) Math.toRadians(player.rotationPitch);
-        float yawRad = (float) Math.toRadians(player.rotationYaw);
-        p.updateListener((float) player.posX, (float) player.posY, (float) player.posZ, pitchRad, yawRad);
+    }
+
+    /** Every rendered frame, not every tick: 20 updates per second are audible as steps while turning. */
+    @SubscribeEvent
+    public void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) return;
+        AudioPlayback playback = AudioPlayback.get();
+        if (playback != null)
+            playback.updateScene(SpatialSceneSampler.sample(Minecraft.getMinecraft(), event.renderTickTime));
     }
 
     private static boolean isKeyDown(net.minecraft.client.settings.KeyBinding kb) {

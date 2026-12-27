@@ -28,11 +28,12 @@ public final class OpenAlHotplugSmoke {
         worker.setAccessible(true);
         Thread thread = (Thread) worker.get(output);
         try {
-            await(output::claimSharedOutputReload);
+            // The first two waits also load every sound class, which is slow on a busy machine.
+            await(output::claimSharedOutputReload, 30);
             check(!AL.isCreated(), "voice created Minecraft's engine");
             AL.create();
             output.sharedOutputReloadIssued();
-            await(() -> !output.isOutputRecovering());
+            await(() -> !output.isOutputRecovering(), 30);
             for (int i = 0; i < 6; i++) {
                 PlaybackFrame old = output.acquireFrame(SPEAKER);
                 check(old != null, "missing initial PCM");
@@ -71,7 +72,10 @@ public final class OpenAlHotplugSmoke {
         System.out.println("HOTPLUG_OK cycles=6");
     }
     private static void await(BooleanSupplier test) throws Exception {
-        long deadline = System.nanoTime() + 4_000_000_000L;
+        await(test, 4);
+    }
+    private static void await(BooleanSupplier test, int seconds) throws Exception {
+        long deadline = System.nanoTime() + seconds * 1_000_000_000L;
         while (!test.getAsBoolean()) {
             check(System.nanoTime() - deadline < 0, "timeout");
             Thread.sleep(10);

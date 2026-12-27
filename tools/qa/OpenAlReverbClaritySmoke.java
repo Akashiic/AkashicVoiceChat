@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import org.lwjgl.openal.AL;
-import org.lwjgl.openal.AL10;
 
 import dev.akashic.voicechat.client.acoustics.VoicePath;
 import dev.akashic.voicechat.client.acoustics.VoiceReverb;
@@ -78,14 +77,13 @@ public final class OpenAlReverbClaritySmoke {
 
     private static void play(float level, float decay, float distance) throws Exception {
         AL.create();
-        AL10.alDistanceModel(AL10.AL_INVERSE_DISTANCE_CLAMPED);
         VoiceEnvironmentEffects effects = VoiceEnvironmentEffects.create();
         if (!effects.supported()) throw new AssertionError("EFX missing");
         effects.apply(level == 0f ? VoiceReverb.DRY : new VoiceReverb(level, decay, 0.7f));
-        PlaybackChannel channel = new PlaybackChannel(4f);
+        PlaybackChannel channel = new PlaybackChannel();
         channel.setSpatial(true);
-        channel.setMaxDistance(48f);
         channel.setPosition(0f, 0f, -distance);
+        channel.setDistanceGain(4f / distance);
         channel.setAcoustics(effects, VoicePath.CLEAR);
         short[] click = new short[960];
         click[480] = 30_000;

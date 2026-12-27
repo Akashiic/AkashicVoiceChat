@@ -20,7 +20,7 @@ public final class OpenAlEfxSmoke {
             effects = VoiceEnvironmentEffects.create();
             System.out.println("EFX_SUPPORTED=" + effects.supported());
             if (effects.supported()) {
-                channel = new PlaybackChannel(4f);
+                channel = new PlaybackChannel();
                 channel.setSpatial(true);
                 channel.setPosition(2f, 1f, -3f);
                 VoicePath[] paths = { VoicePath.CLEAR, new VoicePath(0.6f, 0.3f, 0.2f), new VoicePath(0.85f, 0.25f, 0f),

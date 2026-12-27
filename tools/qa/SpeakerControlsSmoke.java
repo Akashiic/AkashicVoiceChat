@@ -230,14 +230,13 @@ public final class SpeakerControlsSmoke {
         boolean closed,spatial,failGain;int frames,gainCalls;float gain=1;
         public void setSpatial(boolean v){spatial=v;}
         public void setPosition(float x,float y,float z){}
-        public void setMaxDistance(float v){}
         public void setGain(float v){gainCalls++;if(failGain)throw new IllegalStateException("synthetic gain failure");gain=v;}
         public void enqueue(short[] pcm){check(!closed&&pcm.length==960,"invalid PCM sink");frames++;}
         public void close(){closed=true;}
     }
     static final class Harness implements AutoCloseable {
         final List<Sink> made=new ArrayList<>();
-        final AudioPlayback output=new AudioPlayback(distance->{Sink s=new Sink();made.add(s);return s;});
+        final AudioPlayback output=new AudioPlayback(()->{Sink s=new Sink();made.add(s);return s;});
         final SpeakerControls settings=output.speakerControls();
         Harness() throws Exception {set(output,"running",true);}
         @SuppressWarnings("unchecked") BlockingQueue<PlaybackFrame> pending()throws Exception {

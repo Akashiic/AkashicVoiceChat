@@ -137,8 +137,8 @@ final class VoiceEnvironmentEffects {
         if (!supported) return;
         AL10.alSourcei(sourceId, EFX10.AL_DIRECT_FILTER, filter(path.gain(), path.gainHigh()));
         boolean wet = path.send() > 0f && applied != null && !applied.dry();
-        // The room follows the source's own distance model, so voice and reverb fade together.
-        AL10.alSourcef(sourceId, EFX10.AL_ROOM_ROLLOFF_FACTOR, AL10.alGetSourcef(sourceId, AL10.AL_ROLLOFF_FACTOR));
+        // Distance is part of the source gain, which also scales the send, so voice and reverb fade together.
+        AL10.alSourcef(sourceId, EFX10.AL_ROOM_ROLLOFF_FACTOR, 0f);
         AL10.alSourcei(sourceId, EFX10.AL_AUXILIARY_SEND_FILTER_GAIN_AUTO, AL10.AL_FALSE);
         AL11.alSource3i(
             sourceId,
