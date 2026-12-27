@@ -54,7 +54,6 @@ Full audit of client, server, network, groups, configuration, screens and Gatewa
 ## [RC7] — 2026-09-17 — `AV-PREMIUM-HARDENING-RC7-20260917-58` — `c0f9d86c…`
 Installed in the Technic client. Automated gates PASS; live gates open.
 ### Added
-- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - Acoustic routing policy: environmental EFX only on positional proximity voice; group and radio stay dry.
 - OpenAL output-health state machine: `ALC_EXT_disconnect` / default-device change detection, UNAVAILABLE debounce, bound/default-device migration guard, voice-owned retry.
 ### Changed
@@ -62,7 +61,6 @@ Installed in the Technic client. Automated gates PASS; live gates open.
 
 ## [RC6] — 2026-09-17 — `AV-PREMIUM-COMPLETION-RC6-20260917-58` — `aaa7294d…`
 ### Added
-- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - Environmental acoustics (OUTDOOR / ROOM / CAVE / UNDERWATER) with OpenAL EFX and hysteresis.
 - Talking nametag suffix aligned with vanilla normal/sneak/sleep nameplates.
 - Raw keyboard/mouse PTT path with immediate local indicator (120 ms residual window).
@@ -70,14 +68,12 @@ Installed in the Technic client. Automated gates PASS; live gates open.
 
 ## [RC5] — 2026-09-17 — `AV-LEGACY-AGENT-OBSERVABILITY-RC5-20260917-47` — `6fab0865…`
 ### Added
-- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - Cumulative Legacy Agent media-drop telemetry across reconnects, exposed through `/avdebug`.
 - Canary evidence engine, status parsers, guarded install/rollback tooling (v2.1 → v3.7).
 Real-client runtime evidence recorded on this build (CLIENT59–62).
 
 ## [RC4] — 2026-09-16 — `AV-LEGACY-AGENT-RC4-20260916-46` — `8e5a6fe5…`
 ### Added
-- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - Fail-closed Legacy Forge/Crucible Agent mode and operational/debug readiness.
 
 ## [RC1–RC3] — 2026-09-15/16 — `e38cfe33…`
@@ -85,7 +81,6 @@ Sealed packaging of the CLIENT44 baseline (logical NAT rebind lifecycle, ~95 % p
 
 ## Checkpoints between 022dc1f and RC1 (2026-09-13 → 09-15)
 ### Added
-- Settings of the time when the mod was named AkashicVoice are brought over by themselves when the new ones are missing: `config/akashicvoice.cfg`, the keys in `options.txt` and the groups of the world. The old files stay as they are.
 - Explicit session UUIDs with session-bound AEAD; MTU ≤ 1200 (CLIENT19–22).
 - Persistent Gateway moderation `/avvoice`; public Addon API v1; cross-server radio `/avradio` (CLIENT23–25).
 - Quality presets and live bitrate; speaker panel; touch/hold-to-talk; per-source voice gain (CLIENT11–17).
