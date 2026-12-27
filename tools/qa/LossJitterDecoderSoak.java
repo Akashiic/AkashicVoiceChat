@@ -73,7 +73,7 @@ public final class LossJitterDecoderSoak {
                 offer(stream, packets.get(sequence), now);
                 sequence++;
             }
-            for (int i = 0; i < 4; i++) stream.drain(now + 1_000_000_000L, null);
+            for (int i = 0; i < 64; i++) stream.drain(now + 1_000_000_000L + i * 20_000_000L, null);
 
             check(stream.decodeErrorCount() == 0L, name + " decoder errors=" + stream.decodeErrorCount());
             check(stream.resyncCount() == 0L, name + " jitter resync=" + stream.resyncCount());

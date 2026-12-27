@@ -1,6 +1,7 @@
 package dev.akashic.voicechat.client;
 
 import java.lang.reflect.*;
+import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
@@ -19,6 +20,8 @@ public final class CaptureAuthorizationSmoke {
     public static void main(String[] args) throws Exception {
         MicGate.Mode mode = MicGate.mode(); boolean muted = MicGate.isMuted();
         boolean ptt = MicGate.isPttPressed(), deaf = MicGate.isDeafened();
+        // Immediate release is the contract of a zero release tail; TransmitBoundarySmoke covers the tail.
+        AkashicVoiceChatConfig.setPttTailMillis(0);
         try {
             test("mute_during_encode_cancels_frame", () -> changeDuringEncode(() -> MicGate.setMuted(true), 0));
             test("rapid_mute_unmute_does_not_revive_frame", () -> changeDuringEncode(() -> {

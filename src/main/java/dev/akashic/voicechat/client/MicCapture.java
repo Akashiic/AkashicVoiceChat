@@ -132,6 +132,10 @@ public final class MicCapture {
             byte[] opusOut = new byte[AudioFormatSpec.MAX_OPUS_PAYLOAD];
             double[] highPassState = new double[2];
             int sequence = 0;
+            SpeechGate speech = new SpeechGate(
+                frames(AkashicVoiceChatConfig.voicePreRollMillis()),
+                frames(AkashicVoiceChatConfig.voiceTailMillis()),
+                AudioFormatSpec.FRAME_SAMPLES);
             while (current.isRunning()) {
                 MicGate.TransmissionState authorization = MicGate.transmissionState();
                 int read = 0;
@@ -155,15 +159,18 @@ public final class MicCapture {
                 }
                 applyAmplification(pcm, AkashicVoiceChatConfig.micAmplification());
                 if (AkashicVoiceChatConfig.noiseSuppression()) applyHighPass(pcm, highPassState);
-                boolean shouldTransmit = MicGate.shouldTransmit(pcm, authorization);
-                AkashicVoiceChatClientHooks.dispatchMicFrame(pcm, AudioFormatSpec.SAMPLE_RATE, shouldTransmit);
-                if (!shouldTransmit) continue;
-                int length = current.encode(pcm, opusOut);
-                if (!current.isRunning()) return;
-                if (sink.sendAuthorizedFrame(sequence, opusOut, length, authorization)) {
-                    sequence++;
-                    MicGate.markTransmitted();
+                int count = framesToSend(speech, pcm, authorization);
+                AkashicVoiceChatClientHooks.dispatchMicFrame(pcm, AudioFormatSpec.SAMPLE_RATE, count > 0);
+                // More than one frame only when voice activation opens: the pre-roll goes out first, in order.
+                for (int i = 0; i < count; i++) {
+                    int length = current.encode(speech.frame(i, count, pcm), opusOut);
+                    if (!current.isRunning()) return;
+                    if (sink.sendAuthorizedFrame(sequence, opusOut, length, authorization)) {
+                        sequence++;
+                        MicGate.markTransmitted();
+                    }
                 }
+                if (count > 1) speech.sent();
             }
         } catch (InterruptedException expected) {
             Thread.currentThread()
@@ -179,6 +186,19 @@ public final class MicCapture {
                 AkashicVoiceChat.LOG.debug("Microphone resource cleanup failed", failure);
             }
         }
+    }
+
+    private static int framesToSend(SpeechGate speech, short[] pcm, MicGate.TransmissionState authorization) {
+        if (MicGate.mode() != MicGate.Mode.VOICE) return MicGate.shouldTransmit(pcm, authorization) ? 1 : 0;
+        if (!MicGate.permitsCapture(authorization)) {
+            speech.reset();
+            return 0;
+        }
+        return speech.offer(pcm, MicGate.computeRms(pcm), AkashicVoiceChatConfig.thresholdRms(), authorization);
+    }
+
+    private static int frames(int millis) {
+        return (millis + AudioFormatSpec.FRAME_DURATION_MS - 1) / AudioFormatSpec.FRAME_DURATION_MS;
     }
 
     private static void applyAmplification(short[] pcm, double gain) {

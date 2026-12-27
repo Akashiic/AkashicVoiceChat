@@ -4,6 +4,8 @@ Segure **X** para falar. O menu Jade abre com **O** por padrão. Em **Configura�
 
 **Java 21 (27/12/2026):** o mod agora é compilado para Java 21, o mesmo que o TEOF 7.9 exige. Ele não abre mais em Java 8. Configurações, protocolo e canal de rede não mudaram, então cliente e servidor podem ser atualizados em momentos diferentes.
 
+**Voz sem picotes (27/12/2026):** a voz recebida agora toca no ritmo certo, com 60 a 100 ms de folga, e a ativação por voz e o aperte-para-falar não cortam mais o começo e o fim das palavras. O comando `/avstats` mostra os contadores no cliente. Testado só de forma automática; falta ouvir no jogo.
+
 Para atualizar uma instalação existente, consulte o [guia de migração](MIGRATION.md). O histórico abaixo se refere ao RC7.
 
 **Data:** 2026-10-04 · **Estado:** release candidate **RC7**, sem versão estável, sem deploy de produção aprovado.

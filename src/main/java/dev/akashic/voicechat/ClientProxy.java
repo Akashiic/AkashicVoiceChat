@@ -1,9 +1,11 @@
 package dev.akashic.voicechat;
 
+import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.common.MinecraftForge;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
+import dev.akashic.voicechat.client.AvStatsCommand;
 import dev.akashic.voicechat.client.ClientVoiceBootstrap;
 import dev.akashic.voicechat.client.keybinds.AkashicVoiceChatKeybinds;
 import dev.akashic.voicechat.client.keybinds.PttInputBridge;
@@ -17,6 +19,7 @@ public class ClientProxy extends CommonProxy {
         super.init(event);
         AkashicVoiceChatKeybinds.register();
         ClientVoiceBootstrap.install();
+        ClientCommandHandler.instance.registerCommand(new AvStatsCommand());
         MinecraftForge.EVENT_BUS.register(new SpeakerOverlay());
         MinecraftForge.EVENT_BUS.register(new MicHudOverlay());
         PttInputBridge pttInput = new PttInputBridge();
