@@ -140,3 +140,7 @@ akashicvoicechat.gui.mode=Modo
 akashicvoicechat.gui.set.indicators=Indicadores de fala
 akashicvoicechat.gui.volume=Volume
 akashicvoicechat.gui.runWizard=Repetir configuração inicial
+akashicvoicechat.stats.offline=A voz não está conectada.
+akashicvoicechat.stats.total=Voz recebida: %s quadros tocados, %s disfarçados, %s atrasados, %s interrupções
+akashicvoicechat.stats.other=Descartados para alcançar: %s, repetidos: %s, ressincronias: %s
+akashicvoicechat.stats.talker=%s: %s tocados, %s disfarçados, %s atrasados, %s interrupções, reserva %s ms, variação %s ms

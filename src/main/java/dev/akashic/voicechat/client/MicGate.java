@@ -33,6 +33,8 @@ public final class MicGate {
 
     private static volatile TransmissionState transmission = new TransmissionState(Mode.PTT, false, false, null);
     private static volatile boolean pttPressed;
+    private static volatile boolean releasing;
+    private static volatile long releaseDeadlineNanos;
     private static TouchPttLease touchPress;
     private static volatile boolean deafened;
     private static volatile long lastTransmitMillis;
@@ -54,10 +56,19 @@ public final class MicGate {
 
     public static synchronized void setPttPressed(boolean pressed) {
         if (pttPressed == pressed) return;
-        pttPressed = pressed;
         TransmissionState current = transmission;
-        if (current.mode == Mode.PTT)
+        long tailNanos = AkashicVoiceChatConfig.pttTailMillis() * 1_000_000L;
+        boolean resumes = pressed && current.pressed && inReleaseTail();
+        releaseDeadlineNanos = System.nanoTime() + tailNanos;
+        releasing = !pressed && tailNanos > 0;
+        pttPressed = pressed;
+        // Releasing keeps the authorization until the tail ends, and pressing again inside it keeps talking.
+        if (current.mode == Mode.PTT && !resumes && !(releasing && current.pressed))
             transmission = new TransmissionState(current.mode, pressed, current.muted, touchPress);
+    }
+
+    private static boolean inReleaseTail() {
+        return releasing && System.nanoTime() - releaseDeadlineNanos < 0;
     }
 
     static synchronized TouchPttLease beginTouchPtt(LongSupplier clock) {
@@ -106,7 +117,7 @@ public final class MicGate {
     public static boolean isPttEngaged() {
         TransmissionState current = transmission;
         return current.mode == Mode.PTT && !current.muted
-            && (current.pressed || (current.touch != null && current.touch.isLive()));
+            && (pttPressed || (current.touch != null && current.touch.isLive()));
     }
 
     public static synchronized void toggleMute() {
@@ -153,7 +164,13 @@ public final class MicGate {
     public static boolean permitsTransmission(TransmissionState expected) {
         return expected != null && expected == transmission
             && !expected.muted
-            && (expected.mode != Mode.PTT || expected.pressed || (expected.touch != null && expected.touch.isLive()));
+            && (expected.mode != Mode.PTT || (expected.pressed && (pttPressed || inReleaseTail()))
+                || (expected.touch != null && expected.touch.isLive()));
+    }
+
+    /** Whether captured audio may be sent at all, before any loudness rule. */
+    static boolean permitsCapture(TransmissionState expected) {
+        return permitsTransmission(expected) && AkashicVoiceChatClientHooks.isTransmissionAllowed();
     }
 
     public static boolean shouldTransmit(short[] pcm) {
@@ -161,8 +178,7 @@ public final class MicGate {
     }
 
     public static boolean shouldTransmit(short[] pcm, TransmissionState expected) {
-        if (!permitsTransmission(expected)) return false;
-        if (!AkashicVoiceChatClientHooks.isTransmissionAllowed()) return false;
+        if (!permitsCapture(expected)) return false;
         return expected.mode != Mode.VOICE || computeRms(pcm) >= AkashicVoiceChatConfig.thresholdRms();
     }
 

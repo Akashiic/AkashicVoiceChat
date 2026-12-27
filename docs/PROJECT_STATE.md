@@ -27,6 +27,13 @@ Not done: a session with players on the converted jar. Table 2 below still descr
 
 The direction and loudness of proximity voices were rewritten: per-frame head positions, sources relative to the listener, a fade at the server's radius, voices at mouth height. Existing settings keep their meaning and defaults. Contract, measurements and limits: [`SPATIAL_VOICE.md`](SPATIAL_VOICE.md). Evidence: AUTOMATED. Gate G3 (listening with real players) stays open.
 
+## Voice playout and speech gate (2026-12-27)
+
+- Each talker's frames are released by `PlayoutClock` (prebuffer of target depth + 1 frames, 40 ms kept in the output queue); `OpusJitterBuffer` only orders them. A backlog more than 4 frames above the prebuffer is dropped.
+- `SpeechGate` gives voice activation a tail, 6 dB of hysteresis and a pre-roll; `MicGate` gives the physical push-to-talk key a release tail.
+- `/avstats` shows the counters. Use it to grade stutter reports.
+- AUTOMATED only: all QA programs pass on Java 21 (OpenAL ones on LWJGL 3 with a null device). No session with players; the delays are design values, not tuned by ear. The pre-roll has a unit test but no end-to-end capture test.
+
 ## 1. Evidence grading used throughout
 
 | Grade | Meaning |

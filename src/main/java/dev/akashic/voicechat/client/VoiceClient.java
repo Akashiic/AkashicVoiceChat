@@ -9,6 +9,7 @@ import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,6 +20,7 @@ import dev.akashic.voicechat.client.audio.capture.AudioCaptureBackends;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureDevice;
 import dev.akashic.voicechat.client.audio.capture.AudioCaptureException;
 import dev.akashic.voicechat.client.jitter.DecoderStream;
+import dev.akashic.voicechat.client.jitter.PlayoutStats;
 import dev.akashic.voicechat.client.playback.AudioPlayback;
 import dev.akashic.voicechat.client.talk.TalkCache;
 import dev.akashic.voicechat.common.AkashicVoiceChatAuthAckPacket;
@@ -55,6 +57,8 @@ public final class VoiceClient {
     private static final long KEEPALIVE_INTERVAL_NANOS = 1_000_000_000L;
     private static final long SERVER_TIMEOUT_NANOS = 8_000_000_000L;
     private static final long MAINTENANCE_SLEEP_MILLIS = 20L;
+    /** Used while somebody is being heard, so frames reach the output on time. */
+    private static final long PLAYOUT_SLEEP_MILLIS = 5L;
     static final int MAX_DECODER_STREAMS = 256;
     private static final long STREAM_IDLE_NANOS = 30_000_000_000L;
     private static final long MIC_SUPERVISION_MILLIS = 50L;
@@ -88,6 +92,8 @@ public final class VoiceClient {
     private long lastCapabilityOffer;
     // Guarded by sendLock. Capture restarts must not rewind a live remote stream.
     private int nextMicSequence;
+    /** Counters of talkers whose decoder stream is already gone. */
+    private PlayoutStats retiredStats = PlayoutStats.NONE;
 
     private DatagramSocket socket;
     private SocketAddress serverAddress;
@@ -256,7 +262,7 @@ public final class VoiceClient {
     private void maintenanceLoop() {
         while (running) {
             try {
-                Thread.sleep(MAINTENANCE_SLEEP_MILLIS);
+                Thread.sleep(isPlayingOut() ? PLAYOUT_SLEEP_MILLIS : MAINTENANCE_SLEEP_MILLIS);
             } catch (InterruptedException e) {
                 return;
             }
@@ -457,6 +463,7 @@ public final class VoiceClient {
     }
 
     private void retirePlayback(UUID senderId, DecoderStream stream) {
+        keepStats(stream);
         AudioPlayback output = playback;
         if (output == null) return;
         if (stream.playbackEpoch() > 0) output.retireStream(senderId, stream.playbackEpoch());
@@ -794,7 +801,10 @@ public final class VoiceClient {
 
     private void handleSoundReset(UUID senderId) {
         DecoderStream stream = decoderStreams.remove(senderId);
-        if (stream != null) stream.close();
+        if (stream != null) {
+            keepStats(stream);
+            stream.close();
+        }
         AudioPlayback currentPlayback = playback;
         if (currentPlayback != null && stream != null) {
             if (stream.playbackEpoch() > 0) currentPlayback.retireStream(senderId, stream.playbackEpoch());
@@ -836,6 +846,34 @@ public final class VoiceClient {
             decoderStreams.put(senderId, created);
             return created;
         }
+    }
+
+    private boolean isPlayingOut() {
+        for (DecoderStream stream : decoderStreams.values()) {
+            if (stream.isPlayingOut()) return true;
+        }
+        return false;
+    }
+
+    private synchronized void keepStats(DecoderStream stream) {
+        retiredStats = retiredStats.plus(stream.stats());
+    }
+
+    /** Playout counters of the talkers that currently have a decoder stream. */
+    public Map<UUID, PlayoutStats> talkerStats() {
+        Map<UUID, PlayoutStats> stats = new HashMap<>();
+        decoderStreams.forEach((senderId, stream) -> stats.put(senderId, stream.stats()));
+        return stats;
+    }
+
+    /** Playout counters of everybody heard since this voice connection started. */
+    public PlayoutStats totalStats() {
+        PlayoutStats total;
+        synchronized (this) {
+            total = retiredStats;
+        }
+        for (DecoderStream stream : decoderStreams.values()) total = total.plus(stream.stats());
+        return total;
     }
 
     private void drainDecoderStreams(long nowNanos) {

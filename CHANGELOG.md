@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 - Reverb no longer drowns distant voices. It now fades with the voice, and its level is limited by speech clarity.
 - 3D voice: the mod no longer overwrites Minecraft's OpenAL listener 20 times per second, which fought the game's own position for every sound. Voices follow the picture frame by frame, keep left and right when the listener looks straight up or down, come from the mouth instead of the feet, and no longer jump from ear to ear at close range. Evidence: AUTOMATED, with recordings of the OpenAL library of TEOF 7.9. In game: to be checked. See [3D voice](docs/SPATIAL_VOICE.md).
 - A voice fades out over the last fifth of the server's radius instead of being cut. The direct server now tells current clients its radius; older clients receive the same frames as before.
+- Incoming voice is now played on a clock instead of one packet per packet received. The jitter buffer had no real cushion, so uneven arrival was heard as stutter, and every talk spurt had a short gap near its end. Each talker now starts after 60 to 100 ms of prebuffer, depending on measured jitter; a backlog left by a network stall is trimmed. Evidence: AUTOMATED (synthetic network); in game: to be checked.
+- Voice activation no longer clips the beginnings and ends of words, and releasing push to talk no longer drops the last syllable. New client keys `voiceActivationTailMs=400`, `voiceActivationPreRollMs=40` (adds that much delay in voice activation) and `pttReleaseTailMs=100`; 0 in all three restores the old behavior. Mute, mode change and reconnect still cut the microphone at once. Existing keys are unchanged. Evidence: AUTOMATED; in game: to be checked.
 - A client without a working microphone tried to open one every three seconds for the whole session. Each OpenAL attempt held Minecraft's sound lock, so a slow driver could freeze the game again and again. The search now waits 3 to 60 seconds between attempts, and a failed OpenAL attempt pauses OpenAL for 2 to 10 minutes. Evidence: AUTOMATED with scripted devices; the reported computer has not tested this build.
 - Opening a microphone no longer blocks the threads that draw the game or move voice. A device that opens but sends nothing for five seconds is replaced.
 - The microphone screens no longer erase a saved microphone that is unplugged or has a new USB port number.
@@ -22,6 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). No stable releas
 
 ### Added
 - `client.distanceCurve`: `natural` (default, the loudness by distance the mod always had) or `clear` (distant speech stays louder).
+- `/avstats`, a client command with playback counters in total and per talker: frames played, concealed, late, dropped to catch up, duplicates, resyncs, interruptions, buffer and jitter.
 - GitHub Actions builds the mod and the platform modules and runs every QA program on each pull request.
 - Walls soften the voices behind them (`voiceOcclusion`), with a cap that keeps speech understandable. Speakers under water sound muffled too.
 - An Ambience button in the voice settings: off, subtle, natural or cinematic (`acousticIntensity`). `environmentalAcoustics=false` still turns everything off.

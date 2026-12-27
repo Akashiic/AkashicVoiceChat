@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.UUID;
 
 import dev.akashic.voicechat.client.jitter.OpusJitterBuffer;
+import dev.akashic.voicechat.client.jitter.PlayoutClock;
 import dev.akashic.voicechat.common.AkashicVoiceChatMicFramePacket;
 import dev.akashic.voicechat.common.AkashicVoiceChatWirePacketType;
 import dev.akashic.voicechat.common.crypto.SessionCrypto;
@@ -32,7 +33,7 @@ public final class MicSequenceRecoverySmoke {
     private static void captureRestartKeepsTransportSequence() throws Exception {
         try (Fixture fixture = new Fixture()) {
             int[] captureSequences = {0, 1, 2, 0, 1, 0, 1, 2, 3};
-            OpusJitterBuffer jitter = new OpusJitterBuffer(8, 2, 40_000_000L);
+            OpusJitterBuffer jitter = new OpusJitterBuffer(8, 2);
             for (int i = 0; i < captureSequences.length; i++) {
                 AkashicVoiceChatMicFramePacket packet = fixture.frame(captureSequences[i]);
                 require(packet.sequence == i, "capture restart reused media sequence: expected "
@@ -41,7 +42,7 @@ public final class MicSequenceRecoverySmoke {
                 require(jitter.offer(packet.sequence, true, 0, 0, 0,
                     packet.opusData, packet.opusOffset, packet.opusLength, now),
                     "recovered microphone frame rejected by live jitter state");
-                while (jitter.next(now) != OpusJitterBuffer.ReadyKind.NONE) jitter.consumeExpected();
+                while (jitter.head() != PlayoutClock.Head.EMPTY) jitter.consumeExpected();
             }
             require(jitter.lateCount() == 0, "microphone restart produced late audio");
         }
@@ -62,14 +63,14 @@ public final class MicSequenceRecoverySmoke {
         try (Fixture fixture = new Fixture()) {
             fixture.set("nextMicSequence", Integer.MAX_VALUE - 1);
             int expected = Integer.MAX_VALUE - 1;
-            OpusJitterBuffer jitter = new OpusJitterBuffer(8, 2, 40_000_000L);
+            OpusJitterBuffer jitter = new OpusJitterBuffer(8, 2);
             for (int i = 0; i < 5; i++) {
                 AkashicVoiceChatMicFramePacket packet = fixture.frame(0);
                 require(packet.sequence == expected++, "signed sequence wrap changed order");
                 long now = 1L + i * 20_000_000L;
                 require(jitter.offer(packet.sequence, true, 0, 0, 0,
                     packet.opusData, packet.opusOffset, packet.opusLength, now), "wrap rejected");
-                while (jitter.next(now) != OpusJitterBuffer.ReadyKind.NONE) jitter.consumeExpected();
+                while (jitter.head() != PlayoutClock.Head.EMPTY) jitter.consumeExpected();
             }
         }
     }

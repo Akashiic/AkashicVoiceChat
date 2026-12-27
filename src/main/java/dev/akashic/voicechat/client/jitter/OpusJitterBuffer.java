@@ -4,15 +4,8 @@ import dev.akashic.voicechat.common.codec.AudioFormatSpec;
 
 public final class OpusJitterBuffer {
 
-    public enum ReadyKind {
-        NONE,
-        PACKET,
-        MISSING
-    }
-
-    public static final int DEFAULT_SLOT_COUNT = 8;
+    public static final int DEFAULT_SLOT_COUNT = 16;
     public static final int DEFAULT_TARGET_DELAY_FRAMES = 2;
-    public static final long DEFAULT_FLUSH_DELAY_NANOS = 40_000_000L;
 
     private static final long FRAME_DURATION_NANOS = AudioFormatSpec.FRAME_DURATION_MS * 1_000_000L;
     private static final long MAX_CONTINUOUS_ARRIVAL_GAP_NANOS = 100_000_000L;
@@ -20,6 +13,8 @@ public final class OpusJitterBuffer {
     private static final long TARGET_FOUR_JITTER_NANOS = 18_000_000L;
     private static final long STABLE_VARIATION_NANOS = 4_000_000L;
     private static final int STABLE_SAMPLES_TO_LOWER = 50;
+    /** Frames this close behind a pause are the talker's pre-roll, sent at once on purpose. */
+    private static final long OPENING_BURST_GAP_NANOS = 5_000_000L;
 
     public static final class Slot {
 
@@ -75,39 +70,37 @@ public final class OpusJitterBuffer {
     private final int mask;
     private final int baseTargetDelayFrames;
     private final int maxTargetDelayFrames;
-    private final long flushDelayNanos;
     private final boolean adaptive;
     private int targetDelayFrames;
     private boolean initialized;
     private boolean haveTimingSample;
+    private boolean openingBurst;
     private int lastTimingSequence;
     private long lastTimingArrivalNanos;
     private long jitterEstimateNanos;
     private int stableTimingSamples;
     private int expectedSequence;
     private int highestSequence;
-    private long lastOfferNanos;
     private long duplicateCount;
     private long lateCount;
     private long missingCount;
     private long resyncCount;
 
     public OpusJitterBuffer() {
-        this(DEFAULT_SLOT_COUNT, DEFAULT_TARGET_DELAY_FRAMES, DEFAULT_FLUSH_DELAY_NANOS, true);
+        this(DEFAULT_SLOT_COUNT, DEFAULT_TARGET_DELAY_FRAMES, true);
     }
 
-    public OpusJitterBuffer(int slotCount, int targetDelayFrames, long flushDelayNanos) {
-        this(slotCount, targetDelayFrames, flushDelayNanos, false);
+    public OpusJitterBuffer(int slotCount, int targetDelayFrames) {
+        this(slotCount, targetDelayFrames, false);
     }
 
-    public OpusJitterBuffer(int slotCount, int targetDelayFrames, long flushDelayNanos, boolean adaptive) {
+    public OpusJitterBuffer(int slotCount, int targetDelayFrames, boolean adaptive) {
         if (slotCount < 4 || (slotCount & (slotCount - 1)) != 0) {
             throw new IllegalArgumentException("slotCount must be a power of two >= 4");
         }
         if (targetDelayFrames < 1 || targetDelayFrames >= slotCount) {
             throw new IllegalArgumentException("invalid targetDelayFrames");
         }
-        if (flushDelayNanos <= 0L) throw new IllegalArgumentException("flushDelayNanos <= 0");
         this.slots = new Slot[slotCount];
         for (int i = 0; i < slotCount; i++) {
             slots[i] = new Slot();
@@ -117,7 +110,6 @@ public final class OpusJitterBuffer {
         this.maxTargetDelayFrames = adaptive ? Math.max(targetDelayFrames, Math.min(4, slotCount - 1))
             : targetDelayFrames;
         this.targetDelayFrames = targetDelayFrames;
-        this.flushDelayNanos = flushDelayNanos;
         this.adaptive = adaptive;
     }
 
@@ -172,25 +164,39 @@ public final class OpusJitterBuffer {
         slot.whispering = whispering;
         slot.occupied = true;
         if (sequence - highestSequence > 0) highestSequence = sequence;
-        lastOfferNanos = nowNanos;
         observeArrival(sequence, nowNanos);
         return true;
     }
 
-    public synchronized ReadyKind next(long nowNanos) {
-        if (!initialized) return ReadyKind.NONE;
-        int ahead = highestSequence - expectedSequence;
-        if (ahead < 0) return ReadyKind.NONE;
-        boolean depthReady = ahead >= targetDelayFrames;
-        long effectiveFlushDelay = Math.max(flushDelayNanos, (long) targetDelayFrames * FRAME_DURATION_NANOS);
-        boolean timeoutReady = nowNanos - lastOfferNanos >= effectiveFlushDelay;
-        if (!depthReady && !timeoutReady) return ReadyKind.NONE;
+    /** State of the next expected frame. When to take it is decided by {@link PlayoutClock}. */
+    public synchronized PlayoutClock.Head head() {
+        if (bufferedFrames() == 0) return PlayoutClock.Head.EMPTY;
+        return expectedSlot() != null ? PlayoutClock.Head.PRESENT : PlayoutClock.Head.GAP;
+    }
 
+    /** Frames from the expected one to the newest one, counting the missing ones in between. */
+    public synchronized int bufferedFrames() {
+        return initialized ? Math.max(0, highestSequence - expectedSequence + 1) : 0;
+    }
+
+    /** Audio to hold before an idle stream starts playing: one frame more than the target depth. */
+    public synchronized int prebufferFrames() {
+        return targetDelayFrames + 1;
+    }
+
+    public synchronized long prebufferNanos() {
+        return prebufferFrames() * FRAME_DURATION_NANOS;
+    }
+
+    /** Drops the expected frame to shorten the delay. Not counted as missing. */
+    public synchronized void skipExpected() {
+        if (!initialized) return;
         Slot slot = slots[expectedSequence & mask];
         if (slot.occupied && slot.sequence == expectedSequence) {
-            return ReadyKind.PACKET;
+            slot.occupied = false;
+            slot.length = 0;
         }
-        return ReadyKind.MISSING;
+        expectedSequence++;
     }
 
     public synchronized Slot expectedSlot() {
@@ -248,8 +254,8 @@ public final class OpusJitterBuffer {
         initialized = false;
         expectedSequence = 0;
         highestSequence = 0;
-        lastOfferNanos = 0L;
         haveTimingSample = false;
+        openingBurst = false;
         lastTimingSequence = 0;
         lastTimingArrivalNanos = 0L;
         jitterEstimateNanos = 0L;
@@ -261,6 +267,7 @@ public final class OpusJitterBuffer {
         if (!adaptive) return;
         if (!haveTimingSample) {
             haveTimingSample = true;
+            openingBurst = true;
             lastTimingSequence = sequence;
             lastTimingArrivalNanos = nowNanos;
             return;
@@ -274,8 +281,11 @@ public final class OpusJitterBuffer {
 
         if (sequenceDelta != 1 || arrivalDelta < 0L || arrivalDelta > MAX_CONTINUOUS_ARRIVAL_GAP_NANOS) {
             stableTimingSamples = 0;
+            openingBurst = arrivalDelta > MAX_CONTINUOUS_ARRIVAL_GAP_NANOS;
             return;
         }
+        if (openingBurst && arrivalDelta < OPENING_BURST_GAP_NANOS) return;
+        openingBurst = false;
 
         long variation = arrivalDelta >= FRAME_DURATION_NANOS ? arrivalDelta - FRAME_DURATION_NANOS
             : FRAME_DURATION_NANOS - arrivalDelta;

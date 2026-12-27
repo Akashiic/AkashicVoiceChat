@@ -144,3 +144,7 @@ akashicvoicechat.gui.hub.touchLabel=Touch to talk
 akashicvoicechat.gui.hub.masterLabel=Master volume
 akashicvoicechat.gui.back=Back
 akashicvoicechat.gui.cancel=Cancel
+akashicvoicechat.stats.offline=Voice is not connected.
+akashicvoicechat.stats.total=Voice received: %s frames played, %s concealed, %s late, %s interruptions
+akashicvoicechat.stats.other=Dropped to catch up: %s, duplicates: %s, resyncs: %s
+akashicvoicechat.stats.talker=%s: %s played, %s concealed, %s late, %s interruptions, buffer %s ms, jitter %s ms

@@ -249,7 +249,13 @@ public final class EpochClientFlowSmoke {
         }
         @SuppressWarnings("unchecked") Map<UUID,DecoderStream> streams()throws Exception{return (Map<UUID,DecoderStream>)get(client,"decoderStreams");}
         @SuppressWarnings("unchecked") BlockingQueue<PlaybackFrame> pending()throws Exception{return (BlockingQueue<PlaybackFrame>)get(output,"pendingFrames");}
-        void flush()throws Exception {for(DecoderStream stream:streams().values())stream.drain(System.nanoTime()+100_000_000L,output);}
+        /** Plays out what is buffered, on a virtual clock that never goes back: one 20 ms step per frame. */
+        void flush()throws Exception {
+            virtualNanos=Math.max(virtualNanos,System.nanoTime()+100_000_000L);
+            for(int step=0;step<32;step++,virtualNanos+=20_000_000L)
+                for(DecoderStream stream:streams().values())stream.drain(virtualNanos,output);
+        }
+        private long virtualNanos;
         void pump()throws Exception {
             call(output,"reconcileRetiredChannels",new Class<?>[0]);
             PlaybackFrame frame;
