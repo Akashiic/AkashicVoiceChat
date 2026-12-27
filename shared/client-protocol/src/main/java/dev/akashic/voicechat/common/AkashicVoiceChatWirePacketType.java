@@ -13,5 +13,7 @@ public final class AkashicVoiceChatWirePacketType {
     public static final byte CAPABILITIES_ACK = 0x0A;
     public static final byte SOUND_FRAME_V3 = 0x0B;
     public static final byte SOUND_RESET_V3 = 0x0C;
+    public static final byte REPEATED_FRAMES = 0x0D;
+    public static final byte REPEAT_REQUEST = 0x0E;
     private AkashicVoiceChatWirePacketType() {}
 }

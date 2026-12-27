@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,6 +28,10 @@ import dev.akashic.voicechat.common.UdpSockets;
 import dev.akashic.voicechat.common.VoiceCapabilities;
 import dev.akashic.voicechat.common.WireProtocol;
 import dev.akashic.voicechat.common.crypto.SessionCrypto;
+import dev.akashic.voicechat.common.recovery.LinkRecovery;
+import dev.akashic.voicechat.common.recovery.RepeatRequestPacket;
+import dev.akashic.voicechat.common.recovery.RepeatedFrame;
+import dev.akashic.voicechat.common.recovery.RepeatedFramesPacket;
 import dev.akashic.voicechat.config.AkashicVoiceChatConfig;
 import dev.akashic.voicechat.server.groups.GroupRegistry;
 import dev.akashic.voicechat.server.groups.GroupRegistryHolder;
@@ -279,21 +284,43 @@ public final class VoiceServer {
         switch (type) {
             case AkashicVoiceChatWirePacketType.KEEPALIVE: {
                 AkashicVoiceChatKeepAlivePacket keepAlive = AkashicVoiceChatKeepAlivePacket.read(buf);
-                if (keepAlive != null) sendKeepAlive(connection, keepAlive.timestamp);
+                if (keepAlive != null) {
+                    sendKeepAlive(connection, keepAlive.timestamp);
+                    sendRepeatRequest(connection);
+                }
                 break;
             }
             case AkashicVoiceChatWirePacketType.MIC_FRAME: {
                 AkashicVoiceChatMicFramePacket mic = AkashicVoiceChatMicFramePacket.read(buf);
-                if (mic != null) {
-                    telemetry.micAccepted(mic.opusLength);
-                    handleMicFrame(mic, connection);
+                if (mic != null) receiveMicFrames(mic, List.of(), connection);
+                break;
+            }
+            case AkashicVoiceChatWirePacketType.REPEATED_FRAMES: {
+                if (connection.recovery() == null) break;
+                List<RepeatedFrame> repeated = RepeatedFramesPacket.read(buf);
+                if (repeated == null || buf.get() != AkashicVoiceChatWirePacketType.MIC_FRAME) break;
+                AkashicVoiceChatMicFramePacket mic = AkashicVoiceChatMicFramePacket.read(buf);
+                if (mic != null) receiveMicFrames(mic, repeated, connection);
+                break;
+            }
+            case AkashicVoiceChatWirePacketType.REPEAT_REQUEST: {
+                LinkRecovery recovery = connection.recovery();
+                int frames = RepeatRequestPacket.read(buf);
+                if (recovery != null && frames > 0) recovery.outgoing()
+                    .request(frames, System.nanoTime());
+                break;
+            }
+            case AkashicVoiceChatWirePacketType.CAPABILITIES: {
+                int features = VoiceCapabilities.read(buf);
+                if (features < 0) break;
+                // This server has no stream epochs, so it never acknowledges those.
+                connection.offeredCapabilities();
+                if ((features & VoiceCapabilities.FRAME_RECOVERY) != 0 && AkashicVoiceChatConfig.lossRecovery()) {
+                    connection.enableRecovery();
+                    sendCapabilitiesAck(connection);
                 }
                 break;
             }
-            case AkashicVoiceChatWirePacketType.CAPABILITIES:
-                // Not acknowledged: this server has no stream epochs. The offer only shows what the client can read.
-                if (VoiceCapabilities.read(buf) >= 0) connection.offeredCapabilities();
-                break;
             case AkashicVoiceChatWirePacketType.DISCONNECT:
                 if (!buf.hasRemaining()) handleDisconnect(connection);
                 break;
@@ -499,8 +526,31 @@ public final class VoiceServer {
         controlInnerBuffer.clear();
         new AkashicVoiceChatSoundResetPacket(speakerId).write(controlInnerBuffer);
         for (VoiceConnection listener : connections.values()) {
-            if (!listener.playerId.equals(speakerId)) sendEncrypted(listener, controlInnerBuffer);
+            if (listener.playerId.equals(speakerId)) continue;
+            LinkRecovery recovery = listener.recovery();
+            if (recovery != null) recovery.outgoing()
+                .forget(speakerId);
+            sendEncrypted(listener, controlInnerBuffer);
         }
+    }
+
+    /** Passes on the frames that this packet brings and that have not come before, oldest first. */
+    private void receiveMicFrames(AkashicVoiceChatMicFramePacket mic, List<RepeatedFrame> repeated,
+        VoiceConnection connection) {
+        LinkRecovery recovery = connection.recovery();
+        for (RepeatedFrame frame : repeated) {
+            AkashicVoiceChatMicFramePacket earlier = mic.repeated(frame);
+            // A recovered frame counts like a packet of its own, so repeating is no way around the limit.
+            if (recovery.micFrames()
+                .accept(earlier.sequence) && connection.allowInboundDatagram(earlier.opusLength)) {
+                telemetry.micAccepted(earlier.opusLength);
+                handleMicFrame(earlier, connection);
+            }
+        }
+        if (recovery != null && !recovery.micFrames()
+            .accept(mic.sequence)) return;
+        telemetry.micAccepted(mic.opusLength);
+        handleMicFrame(mic, connection);
     }
 
     private void handleMicFrame(AkashicVoiceChatMicFramePacket pkt, VoiceConnection senderConnection) {
@@ -547,6 +597,7 @@ public final class VoiceServer {
             pkt.opusData,
             pkt.opusOffset,
             pkt.opusLength);
+        VoiceSender voice = new VoiceSender(pkt, senderId);
         boolean spatialReady = false;
         boolean rangedReady = false;
         boolean nonSpatialReady = false;
@@ -563,7 +614,7 @@ public final class VoiceServer {
                     serialize(nonSpatialOut, nonSpatialInnerBuffer);
                     nonSpatialReady = true;
                 }
-                if (sendEncrypted(receiverConnection, nonSpatialInnerBuffer)) telemetry.selfEchoDelivery();
+                if (voice.send(receiverConnection, nonSpatialInnerBuffer)) telemetry.selfEchoDelivery();
                 continue;
             }
 
@@ -572,7 +623,7 @@ public final class VoiceServer {
                     serialize(nonSpatialOut, nonSpatialInnerBuffer);
                     nonSpatialReady = true;
                 }
-                if (sendEncrypted(receiverConnection, nonSpatialInnerBuffer)) telemetry.groupDelivery();
+                if (voice.send(receiverConnection, nonSpatialInnerBuffer)) telemetry.groupDelivery();
                 continue;
             }
 
@@ -589,14 +640,14 @@ public final class VoiceServer {
                     rangedOut.write(rangedInnerBuffer);
                     rangedReady = true;
                 }
-                if (sendEncrypted(receiverConnection, rangedInnerBuffer)) telemetry.spatialDelivery();
+                if (voice.send(receiverConnection, rangedInnerBuffer)) telemetry.spatialDelivery();
                 continue;
             }
             if (!spatialReady) {
                 serialize(spatialOut, spatialInnerBuffer);
                 spatialReady = true;
             }
-            if (sendEncrypted(receiverConnection, spatialInnerBuffer)) telemetry.spatialDelivery();
+            if (voice.send(receiverConnection, spatialInnerBuffer)) telemetry.spatialDelivery();
         }
     }
 
@@ -620,6 +671,21 @@ public final class VoiceServer {
         sendEncrypted(connection, controlInnerBuffer);
     }
 
+    private void sendCapabilitiesAck(VoiceConnection connection) {
+        controlInnerBuffer.clear();
+        VoiceCapabilities.write(controlInnerBuffer, true, VoiceCapabilities.FRAME_RECOVERY);
+        sendEncrypted(connection, controlInnerBuffer);
+    }
+
+    private void sendRepeatRequest(VoiceConnection connection) {
+        LinkRecovery recovery = connection.recovery();
+        int frames = recovery != null ? recovery.framesToRequest() : 0;
+        if (frames == 0) return;
+        controlInnerBuffer.clear();
+        RepeatRequestPacket.write(controlInnerBuffer, frames);
+        sendEncrypted(connection, controlInnerBuffer);
+    }
+
     private void sendKeepAlive(VoiceConnection connection, long timestamp) {
         controlInnerBuffer.clear();
         new AkashicVoiceChatKeepAlivePacket(timestamp).write(controlInnerBuffer);
@@ -629,6 +695,36 @@ public final class VoiceServer {
     private static void serialize(AkashicVoiceChatSoundFramePacket packet, ByteBuffer target) {
         target.clear();
         packet.write(target);
+    }
+
+    /**
+     * Sends one microphone frame to its listeners, and repeats earlier ones to those whose connection loses packets.
+     */
+    private final class VoiceSender {
+
+        private final AkashicVoiceChatMicFramePacket mic;
+        private final UUID senderId;
+        private final long nowNanos = System.nanoTime();
+        /** Copied once, and only when somebody needs it: the packet lives in the receive buffer. */
+        private byte[] payload;
+
+        VoiceSender(AkashicVoiceChatMicFramePacket mic, UUID senderId) {
+            this.mic = mic;
+            this.senderId = senderId;
+        }
+
+        boolean send(VoiceConnection listener, ByteBuffer packet) {
+            LinkRecovery recovery = listener.recovery();
+            if (recovery == null || recovery.outgoing()
+                .frames(nowNanos) == 0) return sendEncrypted(listener, packet);
+            if (payload == null) {
+                payload = Arrays.copyOfRange(mic.opusData, mic.opusOffset, mic.opusOffset + mic.opusLength);
+            }
+            return sendEncrypted(
+                listener,
+                recovery.outgoing()
+                    .repeat(senderId, 0L, mic.sequence, payload, packet, nowNanos));
+        }
     }
 
     private boolean sendEncrypted(VoiceConnection connection, ByteBuffer plaintext) {

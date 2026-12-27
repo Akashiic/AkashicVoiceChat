@@ -14,6 +14,9 @@ import dev.akashic.voicechat.common.WireProtocol;
 
 public final class SessionCrypto implements AutoCloseable {
 
+    /** Packets the other side had sent when its newest one left, and how many of them arrived. */
+    public record Received(long sent, long accepted) {}
+
     private final SecretKeySpec outboundKey;
     private final SecretKeySpec inboundKey;
     private final byte[] outboundNoncePrefix;
@@ -140,6 +143,10 @@ public final class SessionCrypto implements AutoCloseable {
 
     public synchronized long nextSendCounter() {
         return sendCounter;
+    }
+
+    public Received received() {
+        return replayWindow.received();
     }
 
     public long highestReceivedCounter() {

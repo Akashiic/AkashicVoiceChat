@@ -1,5 +1,6 @@
 package dev.akashic.voicechat.client.jitter;
 
+import java.util.List;
 import java.util.UUID;
 
 import dev.akashic.voicechat.client.playback.AudioPlayback;
@@ -9,6 +10,7 @@ import dev.akashic.voicechat.common.AkashicVoiceChatSoundFrameV2Packet;
 import dev.akashic.voicechat.common.codec.AudioFormatSpec;
 import dev.akashic.voicechat.common.codec.OpusCodecFactory;
 import dev.akashic.voicechat.common.codec.OpusDecoder;
+import dev.akashic.voicechat.common.recovery.RepeatedFrame;
 
 public final class DecoderStream implements AutoCloseable {
 
@@ -57,7 +59,13 @@ public final class DecoderStream implements AutoCloseable {
         this.jitter = jitter;
     }
 
-    public synchronized void offer(AkashicVoiceChatSoundFramePacket packet, long nowNanos, AudioPlayback playback) {
+    public void offer(AkashicVoiceChatSoundFramePacket packet, long nowNanos, AudioPlayback playback) {
+        offer(packet, List.of(), nowNanos, playback);
+    }
+
+    /** @param repeated earlier frames of this talker that came in the same packet, oldest first */
+    public synchronized void offer(AkashicVoiceChatSoundFramePacket packet, List<RepeatedFrame> repeated, long nowNanos,
+        AudioPlayback playback) {
         if (closed || !senderId.equals(packet.senderId)) return;
         offer(
             packet.sequence,
@@ -70,11 +78,18 @@ public final class DecoderStream implements AutoCloseable {
             packet.opusData,
             packet.opusOffset,
             packet.opusLength,
+            repeated,
             nowNanos,
             playback);
     }
 
-    public synchronized void offer(AkashicVoiceChatSoundFrameV2Packet packet, long nowNanos, AudioPlayback playback) {
+    public void offer(AkashicVoiceChatSoundFrameV2Packet packet, long nowNanos, AudioPlayback playback) {
+        offer(packet, List.of(), nowNanos, playback);
+    }
+
+    /** @param repeated earlier frames of this talker that came in the same packet, oldest first */
+    public synchronized void offer(AkashicVoiceChatSoundFrameV2Packet packet, List<RepeatedFrame> repeated,
+        long nowNanos, AudioPlayback playback) {
         if (closed || !senderId.equals(packet.senderId)) return;
         offer(
             packet.sequence,
@@ -87,15 +102,29 @@ public final class DecoderStream implements AutoCloseable {
             packet.opusData,
             packet.opusOffset,
             packet.opusLength,
+            repeated,
             nowNanos,
             playback);
     }
 
     private void offer(int sequence, boolean spatial, float x, float y, float z, float maxDistance, boolean whispering,
-        byte[] opus, int offset, int length, long nowNanos, AudioPlayback playback) {
+        byte[] opus, int offset, int length, List<RepeatedFrame> repeated, long nowNanos, AudioPlayback playback) {
         // A stream whose packets are all refused still has to end some day.
         if (lastPacketNanos == 0L) lastPacketNanos = nowNanos;
         reconcilePlaybackBoundary(playback, nowNanos);
+        for (RepeatedFrame frame : repeated) {
+            jitter.offerRepeated(
+                sequence - frame.distance(),
+                spatial,
+                x,
+                y,
+                z,
+                maxDistance,
+                whispering,
+                frame.data(),
+                frame.offset(),
+                frame.length());
+        }
         boolean accepted = jitter
             .offer(sequence, spatial, x, y, z, maxDistance, whispering, opus, offset, length, nowNanos);
         if (accepted) {
@@ -209,6 +238,7 @@ public final class DecoderStream implements AutoCloseable {
         return new PlayoutStats(
             playedCount,
             jitter.missingCount(),
+            jitter.recoveredCount(),
             jitter.lateCount(),
             jitter.duplicateCount(),
             skippedCount,

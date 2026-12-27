@@ -64,9 +64,10 @@ public final class SpatialDeliverySmoke {
         System.out.println("SPATIAL_DELIVERY_OK radius=" + radius);
     }
 
-    private static final class Client implements AutoCloseable {
+    /** A client on the wire: production handshake and encryption, frames written by hand. */
+    static final class Client implements AutoCloseable {
 
-        private final UUID id;
+        final UUID id;
         private final DatagramSocket socket = new DatagramSocket(0, InetAddress.getLoopbackAddress());
         private final SessionCrypto crypto;
 
@@ -109,10 +110,11 @@ public final class SpatialDeliverySmoke {
             seal(plain);
         }
 
-        /** The next packet that is not the reset announcing a client who joined later. */
+        /** The next packet other than the reset announcing a client who joined later and the answer to an offer. */
         ByteBuffer receiveVoice() throws Exception {
             ByteBuffer plain = receive();
-            while (plain != null && plain.get(plain.position()) == AkashicVoiceChatWirePacketType.SOUND_RESET) plain = receive();
+            while (plain != null && (plain.get(plain.position()) == AkashicVoiceChatWirePacketType.SOUND_RESET
+                || plain.get(plain.position()) == AkashicVoiceChatWirePacketType.CAPABILITIES_ACK)) plain = receive();
             return plain;
         }
 
@@ -129,10 +131,15 @@ public final class SpatialDeliverySmoke {
             return plain;
         }
 
-        private void seal(ByteBuffer plain) throws Exception {
-            ByteBuffer wire = ByteBuffer.allocate(512);
+        void seal(ByteBuffer plain) throws Exception {
+            ByteBuffer wire = ByteBuffer.allocate(1500);
             check(crypto.seal(plain, wire), "seal failed");
             send(wire);
+        }
+
+        /** Encrypts a packet that the network then loses. */
+        void lose(ByteBuffer plain) {
+            check(crypto.seal(plain, ByteBuffer.allocate(1500)), "seal failed");
         }
 
         private void send(ByteBuffer written) throws Exception {
